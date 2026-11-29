@@ -132,6 +132,10 @@ Coworkers: add bigger ideas here with what / why / risk / size. K: delete a line
   *2026-11-28:* build 74 live, not prerelease; main's run 45682246608 green; no new CI runs; dev_check green. Nothing
   shipped (check-only day; next routine release not before Monday 11-30). Freshness (git ls-remote): flock-you-esp32
   HEAD still ea5dc18; Actions majors unchanged (same list as 11-27). No K edits to IDEAS.md or README. Roundup tomorrow.
+  *2026-11-29 (Sunday):* build 74 live, not prerelease; main's run 45682246608 green; no new CI runs; dev_check green.
+  Nothing shipped (check-only day; next routine release not before Monday 11-30). Freshness (git ls-remote):
+  flock-you-esp32 HEAD still ea5dc18; Actions majors unchanged. No K edits to IDEAS.md or README. Weekly roundup sent
+  (builds 70 + 74 this week).
   *2026-11-27:* build 74 live, not prerelease; main's run 45682246608 green; no new CI runs; dev_check green. Nothing
   shipped (check-only day; next routine release not before Monday 11-30). Freshness (git ls-remote): flock-you-esp32
   HEAD still ea5dc18; Actions majors unchanged (checkout v7, setup-java v6, setup-python v7, upload v7, download v8,
