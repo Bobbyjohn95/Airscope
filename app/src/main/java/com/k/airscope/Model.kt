@@ -96,6 +96,13 @@ fun fmtDist(m: Double): String = when {
 /** Distance with its unit for sentences: "350 m", "1.5 km" (fmtDist alone gives "1.5k", which must not get " m" appended). */
 fun fmtDistUnit(m: Double): String = if (m < 1000) "${fmtDist(m)} m" else "${fmt1(m / 1000)} km"
 
+/** A likely range with one unit: "300–400 m", "1.1–1.3 km", "900 m–1.2 km" (never "1.1k–1.3k", which reads as nothing). */
+fun fmtDistRange(lo: Double, hi: Double): String = when {
+    hi < 1000 -> "${fmtDist(lo)}–${fmtDist(hi)} m"
+    lo >= 1000 -> "${fmt1(lo / 1000)}–${fmt1(hi / 1000)} km"
+    else -> "${fmtDistUnit(lo)}–${fmtDistUnit(hi)}"
+}
+
 /** One observed transmitter. Pure Kotlin; owned by the engine thread. */
 class Device(val id: String, val kind: Kind, now: Long) {
     val key: String = kind.name + ":" + id

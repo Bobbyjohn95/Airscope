@@ -752,7 +752,7 @@ class MapView3D(ctx: Context) : View(ctx) {
                 if (it.unknownDir) {
                     if (project(ux, uy + d.dist, 0.0)) {
                         label.color = col
-                        val t = "${d.title.take(20)} · ~${fmtDist(d.dist)} m, direction unknown"
+                        val t = "${d.title.take(20)} · ~${fmtDistUnit(d.dist)}, direction unknown"
                         c.drawText(t, pr[0] - label.measureText(t) / 2, pr[1] - 4 * dp, label)
                     }
                     continue

@@ -77,6 +77,8 @@
   const canvas = $("map"), ctx = canvas.getContext("2d");
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
   const fd = (m) => m < 10 ? Number(m).toFixed(1) : m < 1000 ? String(Math.round(m)) : (m / 1000).toFixed(1) + "k";
+  const fdu = (m) => m < 1000 ? fd(m) + " m" : (m / 1000).toFixed(1) + " km";
+  const fdr = (lo, hi) => hi < 1000 ? `${fd(lo)}–${fd(hi)} m` : lo >= 1000 ? `${(lo / 1000).toFixed(1)}–${(hi / 1000).toFixed(1)} km` : `${fdu(lo)}–${fdu(hi)}`;
   const visible = () => state.devices.filter((d) => !mode || (mode === "SEC" ? (d.sec && d.sec.length) : d.cat === mode));
 
   // ---------- local projection (meters east / north of an origin) ----------
@@ -564,11 +566,11 @@
     const sel = state.devices.find((d) => d.key === selected);
     const tr = $("track");
     if (!sel) { tr.textContent = "Tap a device to track it"; tr.className = ""; }
-    else if (sel.kind === "MAP") { tr.textContent = `TRACK ${sel.name}  ${fd(sel.dist)} m\nExact mapped position (OpenStreetMap)`; tr.className = "MAP"; }
+    else if (sel.kind === "MAP") { tr.textContent = `TRACK ${sel.name}  ${fdu(sel.dist)}\nExact mapped position (OpenStreetMap)`; tr.className = "MAP"; }
     else {
       const bars = Math.round((Math.max(0, Math.min(70, sel.avg + 100)) * 12) / 70);
       const where = sel.lat != null ? `on map ±${sel.err} m` : `direction unknown: walk around (${sel.spots} spots so far)`;
-      tr.textContent = `TRACK ${String(sel.name).slice(0, 20)}  ${sel.avg}dBm  ~${fd(sel.dist)}m (${fd(sel.lo)}–${fd(sel.hi)})\n[${"█".repeat(bars)}${"░".repeat(12 - bars)}] ${where}`;
+      tr.textContent = `TRACK ${String(sel.name).slice(0, 20)}  ${sel.avg}dBm  ~${fdu(sel.dist)} (${fdr(sel.lo, sel.hi)})\n[${"█".repeat(bars)}${"░".repeat(12 - bars)}] ${where}`;
       tr.className = sel.level;
     }
 
@@ -586,7 +588,7 @@
       const facts = d.key === selected && d.facts && d.facts.length
         ? `<span class="facts">\n   ${d.facts.slice(0, 10).map((f) => esc(f[0] + ": " + f[1])).join("\n   ")}\n   distance: ${esc(d.src)}</span>` : "";
       return `<div class="item ${d.kind === "MAP" ? "MAP" : esc(d.level)}${d.key === selected ? " sel" : ""}" data-key="${esc(d.key)}">` +
-        `${icon} ${esc(String(d.name).slice(0, 40))}\n   ${esc(sig.padEnd(7))} ~${fd(d.dist)}m (${fd(d.lo)}–${fd(d.hi)})  ${esc(CAT_SHORT[d.cat] || d.cat)}` +
+        `${icon} ${esc(String(d.name).slice(0, 40))}\n   ${esc(sig.padEnd(7))} ~${fdu(d.dist)} (${fdr(d.lo, d.hi)})  ${esc(CAT_SHORT[d.cat] || d.cat)}` +
         `${d.vendor ? " · " + esc(d.vendor) : ""}${pos}  [${d.score}]` +
         (d.flags && d.flags.length ? `\n   ! ${esc(d.flags.slice(0, 3).join("; "))}` : "") + facts + `</div>`;
     }).join("") : `<div class="empty">${source === "live" ? "Nothing in this mode yet. Give it a few seconds." : "No devices."}</div>`;

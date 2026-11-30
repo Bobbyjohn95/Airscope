@@ -73,7 +73,7 @@ class ScanService : Service() {
         val app = applicationContext
         Engine.deviceAlert = { d ->
             val est = Distance.estimate(d, Engine.env, System.currentTimeMillis())
-            Notifier.deviceAlert(app, d, "~${fmtDist(est.meters)} m (${fmtDist(est.lo)}–${fmtDist(est.hi)})")
+            Notifier.deviceAlert(app, d, "~${fmtDistUnit(est.meters)} (${fmtDistRange(est.lo, est.hi)})")
         }
         Engine.alprAlert = { h -> Notifier.alprAlert(app, h, Engine.geo.course) }
         Engine.eventAlert = { e -> Notifier.eventAlert(app, e) }

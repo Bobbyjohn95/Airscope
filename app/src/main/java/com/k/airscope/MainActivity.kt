@@ -394,7 +394,7 @@ class MainActivity : Activity() {
         Engine.radiusM = steps[(i + 1) % steps.size]
         Prefs.save(this)
         radar.zoomToRadius(Engine.radiusM)
-        toast(if (Engine.radiusM == 0) "Scan radius: everything in range" else "Scan radius: only devices within ${fmtDist(Engine.radiusM.toDouble())} m (others hidden, no alerts)")
+        toast(if (Engine.radiusM == 0) "Scan radius: everything in range" else "Scan radius: only devices within ${fmtDistUnit(Engine.radiusM.toDouble())} (others hidden, no alerts)")
         lastListVersion = -1
     }
 
@@ -880,7 +880,7 @@ class MainActivity : Activity() {
             if (d.name.isNotBlank()) appendLine("Broadcast name: ${d.name}")
             if (d.owner.isNotBlank()) appendLine("Owner (by its name): ${d.owner}")
             if (d.kind != Kind.MAP) appendLine("Signal: ${d.rssi} dBm now · ${d.avg} dBm smoothed")
-            appendLine("Distance: ~${fmtDist(d.dist)} m (likely ${fmtDist(d.lo)}–${fmtDist(d.hi)} m)")
+            appendLine("Distance: ~${fmtDistUnit(d.dist)} (likely ${fmtDistRange(d.lo, d.hi)})")
             appendLine("Method: ${d.distSrc}")
             if (d.kind != Kind.MAP) appendLine(
                 if (d.located) String.format(Locale.US, "Map position: %.5f, %.5f (±%d m, from %d spots)", d.lat, d.lon, d.errM.toInt(), d.spots)
@@ -1001,7 +1001,7 @@ class MainActivity : Activity() {
         }
         if (d.kind == Kind.MAP) {
             val b = d.bearing!!.toDouble()
-            trackBarText = "TRACK ${d.title.take(22)}  ${fmtDist(d.dist)} m ${Geo.cardinal16(b)}  ${guidance(s, b)}\n" +
+            trackBarText = "TRACK ${d.title.take(22)}  ${fmtDistUnit(d.dist)} ${Geo.cardinal16(b)}  ${guidance(s, b)}\n" +
                 "Exact mapped position (OpenStreetMap)"
             trackBar.setTextColor(Ui.VIOLET)
             return
@@ -1011,19 +1011,19 @@ class MainActivity : Activity() {
         val where = when {
             d.located && d.bearing != null -> {
                 val b = d.bearing.toDouble()
-                "${fmtDist(d.dist)} m ${Geo.cardinal16(b)} ±${d.errM.toInt()} m · ${guidance(s, b)}"
+                "${fmtDistUnit(d.dist)} ${Geo.cardinal16(b)} ±${d.errM.toInt()} m · ${guidance(s, b)}"
             }
             !s.hasFix -> "needs GPS to place on the map"
             ca != null && cb != null && s.myLat != null && s.myLon != null -> {
                 val da = Geo.distanceM(s.myLat, s.myLon, ca.first, ca.second); val ba = Geo.bearingDeg(s.myLat, s.myLon, ca.first, ca.second)
                 val db = Geo.distanceM(s.myLat, s.myLon, cb.first, cb.second); val bb = Geo.bearingDeg(s.myLat, s.myLon, cb.first, cb.second)
-                "2 possible spots: ${fmtDist(da)} m ${Geo.cardinal16(ba)} or ${fmtDist(db)} m ${Geo.cardinal16(bb)} · walk sideways to settle it"
+                "2 possible spots: ${fmtDistUnit(da)} ${Geo.cardinal16(ba)} or ${fmtDistUnit(db)} ${Geo.cardinal16(bb)} · walk sideways to settle it"
             }
             d.moving -> "it's moving (or being carried): no fixed spot, follow the signal strength"
             d.followM > 300 -> "moving with you (${fmtDistUnit(d.followM)} so far)"
             else -> "direction unknown: walk ~${maxOf(10, (d.dist * 0.4).toInt())} m around (moved ${d.spreadM.toInt()} m, ${d.spots} spots)"
         }
-        trackBarText = "TRACK ${d.title.take(20)}  ${d.avg}dBm  ~${fmtDist(d.dist)}m (${fmtDist(d.lo)}–${fmtDist(d.hi)})\n" +
+        trackBarText = "TRACK ${d.title.take(20)}  ${d.avg}dBm  ~${fmtDistUnit(d.dist)} (${fmtDistRange(d.lo, d.hi)})\n" +
             "[" + "█".repeat(bars) + "░".repeat(12 - bars) + "] " + where
         trackBar.setTextColor(Ui.levelColor(d.level))
     }
@@ -1050,7 +1050,7 @@ class MainActivity : Activity() {
         val pri = if (d.priority > 0) "★ " else if (d.priority < 0) "🔇 " else ""
         val out = if (!d.inRadius) " (outside radius)" else ""
         val who = if (d.owner.isNotBlank()) " · 👤 ${d.owner.take(16)}" else ""
-        return "$icon $pri$again${d.title.take(34)}$out\n   ${sig.padEnd(7)} ~${fmtDist(d.dist)}m (${fmtDist(d.lo)}–${fmtDist(d.hi)})  " +
+        return "$icon $pri$again${d.title.take(34)}$out\n   ${sig.padEnd(7)} ~${fmtDistUnit(d.dist)} (${fmtDistRange(d.lo, d.hi)})  " +
             "${d.category.short}${if (d.vendor.isNotBlank() && !d.title.contains(d.vendor)) " · " + d.vendor.take(18) else ""}$who  [${d.score}]$flags"
     }
 

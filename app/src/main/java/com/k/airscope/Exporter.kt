@@ -49,7 +49,7 @@ object Exporter {
         if (flagged.isEmpty()) appendLine("none right now")
         for (d in flagged) {
             appendLine("${d.title} [${d.kind.name} ${d.id}] · ${d.secTags.joinToString(", ")} · score ${d.score} (${d.level})")
-            appendLine("  ${d.avg} dBm · ~${fmtDist(d.dist)} m (${fmtDist(d.lo)}–${fmtDist(d.hi)}) · seen ${d.ageSec / 60} min · last ${d.lastSec} s ago" +
+            appendLine("  ${d.avg} dBm · ~${fmtDistUnit(d.dist)} (${fmtDistRange(d.lo, d.hi)}) · seen ${d.ageSec / 60} min · last ${d.lastSec} s ago" +
                 (if (d.located) String.format(java.util.Locale.US, " · at %.5f, %.5f ±%d m", d.lat, d.lon, d.errM.toInt()) else ""))
             for (f in d.flags) appendLine("  - $f")
             for ((k, v) in d.facts) if (k in setOf("Security grade", "Owner", "Earlier addresses", "BSSID", "Address", "MAC vendor", "History", "First seen")) appendLine("  $k: $v")
