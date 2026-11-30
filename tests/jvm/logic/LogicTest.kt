@@ -1038,6 +1038,7 @@ fun main() {
         check("fmtDistRange under 1 km", fmtDistRange(300.0, 400.0) == "300–400 m" && fmtDistRange(4.2, 9.9) == "4.2–9.9 m", fmtDistRange(300.0, 400.0))
         check("fmtDistRange past 1 km says km, not \"1.1k–1.3k\"", fmtDistRange(1100.0, 1300.0) == "1.1–1.3 km", fmtDistRange(1100.0, 1300.0))
         check("fmtDistRange straddling 1 km keeps both units", fmtDistRange(900.0, 1200.0) == "900 m–1.2 km", fmtDistRange(900.0, 1200.0))
+        check("fmtDistRange edges", fmtDistRange(999.0, 1000.0) == "999 m–1.0 km" && fmtDistRange(1000.0, 1000.0) == "1.0–1.0 km", fmtDistRange(999.0, 1000.0))
         check("fmtDistRange never leaves a bare k", listOf(fmtDistRange(1100.0, 1300.0), fmtDistRange(900.0, 1200.0), fmtDistRange(2500.0, 4000.0)).none { Regex("\\dk\\b").containsMatchIn(it) })
         val unknown = ble("d1:00:00:00:00:05", Category.NETWORK, "Unknown BLE device", n = 4, spread = 5000.0)
         Heuristics.score(unknown, listOf(unknown), t0)

@@ -4,6 +4,13 @@ A personal signal-observation app for the Pixel 8 Pro (Android 10+, GrapheneOS-f
 It **only listens**. It reads Wi-Fi beacons and Bluetooth LE advertisements that devices already
 broadcast. It never connects to, jams, deauths or transmits to anything.
 
+## What's new in v2.9.8: distances past 1 km read as kilometres everywhere
+- **"~1.2 km (1.1–1.3 km)" instead of "~1.2k m (1.1k–1.2k)".** A device or mapped camera more than a kilometre away
+  showed a bare "k" with a stray "m" after it in the device list, the track bar, the device details, the alert text,
+  the security export, the "direction unknown" map label and the scan-radius message. Every distance now carries one
+  unit, and a likely range that crosses 1 km reads "900 m–1.2 km". Under a kilometre nothing changes except a space
+  ("~350 m" rather than "~350m"). The web HUD shows the same text. Tests cover the three range shapes.
+
 ## What's new in v2.9.7: the Wi-Fi you're joined to is not a hotspot "following you"
 - **The network your phone is connected to is no longer scored as a stranger's hotspot.** A friend's hotspot, the car's
   Wi-Fi or a tethered phone used to collect "Mobile hotspot nearby for N min" and "Hotspot moving with you" on every drive,
