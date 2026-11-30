@@ -140,6 +140,15 @@ Coworkers: add bigger ideas here with what / why / risk / size. K: delete a line
   shipped (check-only day; next routine release not before Monday 11-30). Freshness (git ls-remote): flock-you-esp32
   HEAD still ea5dc18; Actions majors unchanged (checkout v7, setup-java v6, setup-python v7, upload v7, download v8,
   gradle v6, emulator-runner v2 vs the workflow's v5/v5/v5/v4/v4/v4/v2). No K edits to IDEAS.md or README.
+  *2026-11-30:* shipped **build 76** (README v2.9.8, branch `dist-km-everywhere`, reviewed by sonnet: no defects, its
+  edge-case test nit adopted): distances past 1 km read as km everywhere ("~1.2 km (1.1–1.3 km)", "900 m–1.2 km"
+  straddling), in the list row, track bar, details, alert text, export, map label and radius toast; web HUD mirrored;
+  tests for the three range shapes. Branch run 46488514960 green (emulator PASS, 64 mph inside a car, 5 tiles, 46
+  cameras, permanent key, scan survived screen-off; the new text checked in 04/13 screenshots), ff'd, main run
+  46491970708 green (PASS, 69 mph; that runner's network was poor: overpass-api.de unreachable over IPv6 AND the kumi
+  fallback gave no data, "ALPR data unavailable" shown honestly, GitHub API 403 rate-limited "will try again later";
+  tiles still loaded: watch the next run). releases/latest = build-76, not prerelease. Freshness (git ls-remote):
+  flock-you-esp32 HEAD still ea5dc18; Actions majors unchanged. First routine release this week; next not before 12-02.
   *2026-11-24:* build 70 live, not prerelease; main's run 45253407481 green (emulator PASS re-read: 42 mph inside a car,
   4-6 tiles, 49 cameras, HUD key, scan survived screen-off). dev_check green. Nothing shipped (routine release was
   yesterday). Prepared on branch `joined-network-note` (reviewed by sonnet; its roaming defect fixed: a late onLost for the
