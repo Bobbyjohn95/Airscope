@@ -149,6 +149,14 @@ Coworkers: add bigger ideas here with what / why / risk / size. K: delete a line
   fallback gave no data, "ALPR data unavailable" shown honestly, GitHub API 403 rate-limited "will try again later";
   tiles still loaded: watch the next run). releases/latest = build-76, not prerelease. Freshness (git ls-remote):
   flock-you-esp32 HEAD still ea5dc18; Actions majors unchanged. First routine release this week; next not before 12-02.
+  *2026-12-01:* build 76 live, not prerelease; main's run 46491970708 green; no new CI runs; dev_check green. Nothing
+  shipped (routine release was yesterday; next not before 12-02). Re-read yesterday's main report: the "ALPR data
+  unavailable" was that runner's network (IPv6 connect failure to overpass-api.de; the kumi fallback is tried in code,
+  GeoTracker.download loops both endpoints), not a code path; the branch run 15 min earlier had 46 cameras. Small
+  candidate noted: the diagnostics network test only probes the primary Overpass host, so it reports FAILED even when the
+  fallback is serving the map. Freshness (git ls-remote): flock-you-esp32 HEAD still ea5dc18 (Signatures.kt matches);
+  Actions majors unchanged (checkout v7, setup-java v6, setup-python v7, upload v7, download v8, gradle v6,
+  emulator-runner v2 vs the workflow's v5/v5/v5/v4/v4/v4/v2). No K edits to IDEAS.md or README.
   *2026-11-24:* build 70 live, not prerelease; main's run 45253407481 green (emulator PASS re-read: 42 mph inside a car,
   4-6 tiles, 49 cameras, HUD key, scan survived screen-off). dev_check green. Nothing shipped (routine release was
   yesterday). Prepared on branch `joined-network-note` (reviewed by sonnet; its roaming defect fixed: a late onLost for the
