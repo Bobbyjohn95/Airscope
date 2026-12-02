@@ -712,22 +712,29 @@ class MainActivity : Activity() {
         val s = Engine.snapshot
         val la = s.myLat ?: 33.92; val lo = s.myLon ?: -84.84
         val tile = Tiles.around(la, lo, 10.0, TileManager.Z).first()
+        // Each service lists its servers in the order the app tries them; the Overpass fallback counts as reachable.
         val checks = listOf(
-            "Map tiles (OpenFreeMap)" to TileManager.url(tile),
-            "ALPR data (Overpass)" to "https://overpass-api.de/api/status",
-            "Updates (GitHub)" to UpdateCheck.LATEST_URL,
+            "Map tiles (OpenFreeMap)" to listOf(TileManager.url(tile)),
+            "ALPR data (Overpass)" to AlprLogic.OVERPASS_HOSTS.map { "$it/api/status" },
+            "Updates (GitHub)" to listOf(UpdateCheck.LATEST_URL),
         )
         var okCount = 0
-        for ((name, url) in checks) {
-            val t0 = System.nanoTime()
-            val r = try {
-                val bytes = TileManager.httpGet(url)
-                okCount++
-                "OK in ${(System.nanoTime() - t0) / 1_000_000} ms (${bytes.size / 1024} KB)"
-            } catch (e: Exception) {
-                "FAILED after ${(System.nanoTime() - t0) / 1_000_000} ms: ${e.message ?: e.javaClass.simpleName}"
+        for ((name, urls) in checks) {
+            val probes = ArrayList<AlprLogic.Probe>()
+            for (url in urls) {
+                val t0 = System.nanoTime()
+                val p = try {
+                    val bytes = TileManager.httpGet(url)
+                    AlprLogic.Probe(url, (System.nanoTime() - t0) / 1_000_000, bytes.size / 1024, null)
+                } catch (e: Exception) {
+                    AlprLogic.Probe(url, (System.nanoTime() - t0) / 1_000_000, 0, e.message ?: e.javaClass.simpleName)
+                }
+                probes += p
+                if (p.error == null) break
             }
-            append(name).append(": ").append(r).append('\n')
+            val (ok, line) = AlprLogic.probeLine(probes)
+            if (ok) okCount++
+            append(name).append(": ").append(line).append('\n')
         }
         when (okCount) {
             0 -> append("\nNothing reachable: AirScope has no internet. On GrapheneOS check the app's Network permission; also Data Saver, VPN or airplane mode.")

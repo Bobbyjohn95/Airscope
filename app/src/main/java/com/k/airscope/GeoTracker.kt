@@ -411,7 +411,7 @@ class GeoTracker {
     private val OVERPASS_ERROR = Regex("\"remark\"\\s*:\\s*\"[^\"]*(error|timed out|timeout|out of memory)", RegexOption.IGNORE_CASE)
 
     private fun download(query: String): String {
-        val endpoints = listOf("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter")
+        val endpoints = AlprLogic.OVERPASS_HOSTS.map { "$it/api/interpreter" }
         var last: Exception? = null
         for (ep in endpoints) {
             try {

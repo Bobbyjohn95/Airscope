@@ -223,6 +223,26 @@ fun main() {
     check("No alert when driving away", !AlprLogic.shouldAlert(hits[0], 15.0, 180.0))
     check("No alert walking at 200 m", !AlprLogic.shouldAlert(hits[0], 1.0, 0.0))
     check("Overpass query has both types", AlprLogic.overpassQuery(33.9, -84.8).let { "ALPR" in it && "gunshot_detector" in it })
+    run {
+        // Diagnostics network test: the Overpass fallback must count as reachable and be named, never shown as FAILED.
+        val hosts = AlprLogic.OVERPASS_HOSTS
+        check("Overpass host order: main server first, kumi fallback second", hosts.size == 2 && "overpass-api.de" in hosts[0] && "kumi" in hosts[1], hosts)
+        val main = AlprLogic.Probe("${hosts[0]}/api/status", 210, 1, null)
+        val mainDown = AlprLogic.Probe("${hosts[0]}/api/status", 15003, 0, "HTTP 502")
+        val fb = AlprLogic.Probe("${hosts[1]}/api/status", 480, 1, null)
+        val fbDown = AlprLogic.Probe("${hosts[1]}/api/status", 15001, 0, "Connection reset")
+        val a = AlprLogic.probeLine(listOf(main))
+        check("probe: main server OK reads as before", a.first && a.second == "OK in 210 ms (1 KB)", a)
+        val b = AlprLogic.probeLine(listOf(mainDown, fb))
+        check("probe: fallback OK is reachable", b.first, b)
+        check("probe: fallback OK names the fallback and the main failure, no FAILED",
+            b.second.startsWith("OK via fallback overpass.kumi.systems in 480 ms") && "overpass-api.de failed after 15003 ms: HTTP 502" in b.second && "FAILED" !in b.second, b)
+        val c = AlprLogic.probeLine(listOf(mainDown, fbDown))
+        check("probe: both down is FAILED and names both", !c.first && c.second.startsWith("FAILED: ") && "overpass-api.de" in c.second && "overpass.kumi.systems failed after 15001 ms: Connection reset" in c.second, c)
+        val d = AlprLogic.probeLine(listOf(AlprLogic.Probe(UpdateCheck.LATEST_URL, 300, 2, "HTTP 403")))
+        check("probe: single-server failure reads FAILED with the reason", !d.first && d.second == "FAILED: api.github.com failed after 300 ms: HTTP 403", d)
+        check("probe host strips scheme and path", AlprLogic.Probe("https://tiles.openfreemap.org/planet/latest/14/1/2.pbf", 1, 1, null).host == "tiles.openfreemap.org")
+    }
     check("angleDiff wraps", Geo.angleDiff(350.0, 10.0) == 20.0)
     check("ALPR view title", Snapshot.alprView(hits[0], t0).title == "Flock Safety ALPR (mapped)")
 

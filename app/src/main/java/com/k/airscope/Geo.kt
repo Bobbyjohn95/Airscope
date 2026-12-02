@@ -163,6 +163,29 @@ object AlprLogic {
     const val RADIUS_M = 8_000
     const val REFETCH_MOVE_M = 4_000.0
 
+    /** Overpass servers, tried in this order. The ALPR download and the diagnostics network test share this list. */
+    val OVERPASS_HOSTS = listOf("https://overpass-api.de", "https://overpass.kumi.systems")
+
+    /** One server probe for the diagnostics network test: null error = it answered. */
+    class Probe(val url: String, val ms: Long, val kb: Int, val error: String?) {
+        val host: String get() = url.removePrefix("https://").removePrefix("http://").substringBefore('/')
+    }
+
+    /**
+     * The diagnostics line for one service probed on one or more servers, in order: reachable when any answered.
+     * When only a fallback answered it says so instead of "FAILED", because the map is still being served.
+     */
+    fun probeLine(probes: List<Probe>): Pair<Boolean, String> {
+        val ok = probes.firstOrNull { it.error == null }
+        val failed = { p: Probe -> "${p.host} failed after ${p.ms} ms: ${p.error}" }
+        return when {
+            ok == null -> false to "FAILED: " + probes.joinToString("; ") { failed(it) }
+            ok === probes.first() -> true to "OK in ${ok.ms} ms (${ok.kb} KB)"
+            else -> true to "OK via fallback ${ok.host} in ${ok.ms} ms (main server " +
+                probes.takeWhile { it !== ok }.joinToString("; ") { failed(it) } + ")"
+        }
+    }
+
     fun overpassQuery(lat: Double, lon: Double, radius: Int = RADIUS_M): String {
         val c = String.format(java.util.Locale.US, "%d,%.6f,%.6f", radius, lat, lon)
         return "[out:json][timeout:25];(" +
