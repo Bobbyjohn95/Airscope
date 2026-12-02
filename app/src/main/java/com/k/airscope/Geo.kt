@@ -173,12 +173,14 @@ object AlprLogic {
 
     /**
      * The diagnostics line for one service probed on one or more servers, in order: reachable when any answered.
-     * When only a fallback answered it says so instead of "FAILED", because the map is still being served.
+     * When only a fallback answered it says so instead of "FAILED", since that is the server the app will use.
+     * (A status probe shows the server answers, not that every query will succeed.)
      */
     fun probeLine(probes: List<Probe>): Pair<Boolean, String> {
         val ok = probes.firstOrNull { it.error == null }
         val failed = { p: Probe -> "${p.host} failed after ${p.ms} ms: ${p.error}" }
         return when {
+            ok == null && probes.size == 1 -> false to "FAILED after ${probes[0].ms} ms: ${probes[0].error}"
             ok == null -> false to "FAILED: " + probes.joinToString("; ") { failed(it) }
             ok === probes.first() -> true to "OK in ${ok.ms} ms (${ok.kb} KB)"
             else -> true to "OK via fallback ${ok.host} in ${ok.ms} ms (main server " +

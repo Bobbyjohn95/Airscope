@@ -5,7 +5,7 @@ It **only listens**. It reads Wi-Fi beacons and Bluetooth LE advertisements that
 broadcast. It never connects to, jams, deauths or transmits to anything.
 
 ## What's new in v2.9.9: the network test checks the backup camera server too
-- **MORE → Diagnostics → Test network no longer says "ALPR data: FAILED" while the camera map is in fact loading.**
+- **MORE → Diagnostics → Test network no longer says "ALPR data: FAILED" when only the main camera server is down.**
   The app has always fallen back to a second Overpass server (overpass.kumi.systems) when the main one
   (overpass-api.de) is busy, but the network test only ever asked the main one. Now it tries both in the same order
   the map does and reports "OK via fallback overpass.kumi.systems … (main server overpass-api.de failed …: HTTP 502)".

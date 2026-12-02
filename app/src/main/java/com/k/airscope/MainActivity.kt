@@ -719,6 +719,7 @@ class MainActivity : Activity() {
             "Updates (GitHub)" to listOf(UpdateCheck.LATEST_URL),
         )
         var okCount = 0
+        var viaFallback = 0
         for ((name, urls) in checks) {
             val probes = ArrayList<AlprLogic.Probe>()
             for (url in urls) {
@@ -734,11 +735,12 @@ class MainActivity : Activity() {
             }
             val (ok, line) = AlprLogic.probeLine(probes)
             if (ok) okCount++
+            if (ok && probes.size > 1) viaFallback++
             append(name).append(": ").append(line).append('\n')
         }
         when (okCount) {
             0 -> append("\nNothing reachable: AirScope has no internet. On GrapheneOS check the app's Network permission; also Data Saver, VPN or airplane mode.")
-            checks.size -> append("\nAll reachable.")
+            checks.size -> append(if (viaFallback > 0) "\nAll reachable ($viaFallback via a fallback server)." else "\nAll reachable.")
             else -> append("\nSome services are down or blocked; the rest work. Saved map tiles still work offline.")
         }
     }

@@ -337,7 +337,7 @@ note "-- diagnostics + network test"
 if tap "MORE ▾"; then
   if tap "Diagnostics"; then
     shot 11b-diagnostics
-    tap "Test network"; sleep 12
+    tap "Test network"; sleep 20
     screen_text > "$OUT/11c-diagnostics.txt"
     shot 11c-diagnostics-network
     grep -E "Map tiles|ALPR data|Updates \(GitHub\)|reachable" "$OUT/11c-diagnostics.txt" | sed 's/^/  /' | tee -a "$SUMMARY"

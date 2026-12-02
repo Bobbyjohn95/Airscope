@@ -240,7 +240,7 @@ fun main() {
         val c = AlprLogic.probeLine(listOf(mainDown, fbDown))
         check("probe: both down is FAILED and names both", !c.first && c.second.startsWith("FAILED: ") && "overpass-api.de" in c.second && "overpass.kumi.systems failed after 15001 ms: Connection reset" in c.second, c)
         val d = AlprLogic.probeLine(listOf(AlprLogic.Probe(UpdateCheck.LATEST_URL, 300, 2, "HTTP 403")))
-        check("probe: single-server failure reads FAILED with the reason", !d.first && d.second == "FAILED: api.github.com failed after 300 ms: HTTP 403", d)
+        check("probe: single-server failure reads exactly as before", !d.first && d.second == "FAILED after 300 ms: HTTP 403", d)
         check("probe host strips scheme and path", AlprLogic.Probe("https://tiles.openfreemap.org/planet/latest/14/1/2.pbf", 1, 1, null).host == "tiles.openfreemap.org")
     }
     check("angleDiff wraps", Geo.angleDiff(350.0, 10.0) == 20.0)
