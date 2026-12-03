@@ -166,6 +166,15 @@ object AlprLogic {
     /** Overpass servers, tried in this order. The ALPR download and the diagnostics network test share this list. */
     val OVERPASS_HOSTS = listOf("https://overpass-api.de", "https://overpass.kumi.systems")
 
+    /**
+     * What the diagnostics test fetches from each Overpass server: the smallest real query on the same
+     * `/api/interpreter` path the ALPR download uses. (`/api/status` is not the right probe: overpass.kumi.systems
+     * answers it with HTTP 500 while serving queries fine, which would call the fallback dead exactly when it is
+     * the server doing the work.)
+     */
+    fun probeUrl(host: String) = "$host/api/interpreter?data=" +
+        java.net.URLEncoder.encode("[out:json][timeout:5];node(1);out;", "UTF-8")
+
     /** One server probe for the diagnostics network test: null error = it answered. */
     class Probe(val url: String, val ms: Long, val kb: Int, val error: String?) {
         val host: String get() = url.removePrefix("https://").removePrefix("http://").substringBefore('/')
@@ -174,7 +183,7 @@ object AlprLogic {
     /**
      * The diagnostics line for one service probed on one or more servers, in order: reachable when any answered.
      * When only a fallback answered it says so instead of "FAILED", since that is the server the app will use.
-     * (A status probe shows the server answers, not that every query will succeed.)
+     * (A tiny probe query shows the server answers, not that every query will succeed.)
      */
     fun probeLine(probes: List<Probe>): Pair<Boolean, String> {
         val ok = probes.firstOrNull { it.error == null }

@@ -715,7 +715,7 @@ class MainActivity : Activity() {
         // Each service lists its servers in the order the app tries them; the Overpass fallback counts as reachable.
         val checks = listOf(
             "Map tiles (OpenFreeMap)" to listOf(TileManager.url(tile)),
-            "ALPR data (Overpass)" to AlprLogic.OVERPASS_HOSTS.map { "$it/api/status" },
+            "ALPR data (Overpass)" to AlprLogic.OVERPASS_HOSTS.map { AlprLogic.probeUrl(it) },
             "Updates (GitHub)" to listOf(UpdateCheck.LATEST_URL),
         )
         var okCount = 0
