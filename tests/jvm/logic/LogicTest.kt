@@ -231,12 +231,13 @@ fun main() {
         check("probe URL is a tiny query on the interpreter path the download uses, not /api/status",
             probe.startsWith("https://overpass.kumi.systems/api/interpreter?data=") && "node%281%29" in probe && "status" !in probe, probe)
         check("probe host ignores the query string", AlprLogic.Probe(probe, 1, 1, null).host == "overpass.kumi.systems")
-        val main = AlprLogic.Probe(AlprLogic.probeUrl(hosts[0]), 210, 1, null)
+        val main = AlprLogic.Probe(AlprLogic.probeUrl(hosts[0]), 210, 634, null)
         val mainDown = AlprLogic.Probe(AlprLogic.probeUrl(hosts[0]), 15003, 0, "HTTP 502")
-        val fb = AlprLogic.Probe(probe, 480, 1, null)
+        val fb = AlprLogic.Probe(probe, 480, 640, null)
         val fbDown = AlprLogic.Probe(probe, 15001, 0, "Connection reset")
         val a = AlprLogic.probeLine(listOf(main))
-        check("probe: main server OK reads as before", a.first && a.second == "OK in 210 ms (1 KB)", a)
+        check("probe: main server OK, tiny answers read in bytes", a.first && a.second == "OK in 210 ms (634 B)", a)
+        check("probe: bigger answers read in KB", AlprLogic.probeLine(listOf(AlprLogic.Probe(hosts[0], 50, 20 * 1024 + 300, null))).second == "OK in 50 ms (20 KB)")
         val b = AlprLogic.probeLine(listOf(mainDown, fb))
         check("probe: fallback OK is reachable", b.first, b)
         check("probe: fallback OK names the fallback and the main failure, no FAILED",

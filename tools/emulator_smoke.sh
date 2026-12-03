@@ -338,15 +338,15 @@ if tap "MORE ▾"; then
   if tap "Diagnostics"; then
     shot 11b-diagnostics
     # Each probe can take 10 s to connect + 20 s to read and there are four (tiles, two Overpass servers, GitHub),
-    # so on a runner whose network drops connections slowly the result can take up to 120 s: poll for the verdict
+    # so on a runner whose network drops connections slowly the result can take up to 120 s: poll (150 s) for the verdict
     # line. (Anchored: the map status line above it can say "map server unreachable".)
     tap "Test network"
-    for i in $(seq 12); do
+    for i in $(seq 15); do
       sleep 10
       screen_text > "$OUT/11c-diagnostics.txt"
       grep -qE "^(All reachable|Nothing reachable|Some services)" "$OUT/11c-diagnostics.txt" && break
     done
-    grep -qE "^(All reachable|Nothing reachable|Some services)" "$OUT/11c-diagnostics.txt" || note "  network test gave no result within 120 s (or the UI dump failed)"
+    grep -qE "^(All reachable|Nothing reachable|Some services)" "$OUT/11c-diagnostics.txt" || note "  network test gave no result within 150 s (or the UI dump failed)"
     shot 11c-diagnostics-network
     grep -E "^(Map tiles|ALPR data|Updates \(GitHub\)|All reachable|Nothing reachable|Some services)" "$OUT/11c-diagnostics.txt" | sed 's/^/  /' | tee -a "$SUMMARY"
     dismiss

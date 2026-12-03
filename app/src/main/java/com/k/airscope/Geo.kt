@@ -176,8 +176,10 @@ object AlprLogic {
         java.net.URLEncoder.encode("[out:json][timeout:5];node(1);out;", "UTF-8")
 
     /** One server probe for the diagnostics network test: null error = it answered. */
-    class Probe(val url: String, val ms: Long, val kb: Int, val error: String?) {
+    class Probe(val url: String, val ms: Long, val bytes: Int, val error: String?) {
         val host: String get() = url.removePrefix("https://").removePrefix("http://").substringBefore('/')
+        /** "20 KB", or "634 B" for a tiny answer (so a small reply never reads as "0 KB"). */
+        val size: String get() = if (bytes >= 1024) "${bytes / 1024} KB" else "$bytes B"
     }
 
     /**
@@ -191,7 +193,7 @@ object AlprLogic {
         return when {
             ok == null && probes.size == 1 -> false to "FAILED after ${probes[0].ms} ms: ${probes[0].error}"
             ok == null -> false to "FAILED: " + probes.joinToString("; ") { failed(it) }
-            ok === probes.first() -> true to "OK in ${ok.ms} ms (${ok.kb} KB)"
+            ok === probes.first() -> true to "OK in ${ok.ms} ms (${ok.size})"
             else -> true to "OK via fallback ${ok.host} in ${ok.ms} ms (main server " +
                 probes.takeWhile { it !== ok }.joinToString("; ") { failed(it) } + ")"
         }

@@ -726,7 +726,7 @@ class MainActivity : Activity() {
                 val t0 = System.nanoTime()
                 val p = try {
                     val bytes = TileManager.httpGet(url)
-                    AlprLogic.Probe(url, (System.nanoTime() - t0) / 1_000_000, bytes.size / 1024, null)
+                    AlprLogic.Probe(url, (System.nanoTime() - t0) / 1_000_000, bytes.size, null)
                 } catch (e: Exception) {
                     AlprLogic.Probe(url, (System.nanoTime() - t0) / 1_000_000, 0, e.message ?: e.javaClass.simpleName)
                 }
