@@ -149,6 +149,12 @@ Coworkers: add bigger ideas here with what / why / risk / size. K: delete a line
   fallback gave no data, "ALPR data unavailable" shown honestly, GitHub API 403 rate-limited "will try again later";
   tiles still loaded: watch the next run). releases/latest = build-76, not prerelease. Freshness (git ls-remote):
   flock-you-esp32 HEAD still ea5dc18; Actions majors unchanged. First routine release this week; next not before 12-02.
+  *2026-12-02:* build 76 live, not prerelease; main's run 46491970708 green; dev_check green. Built the diagnostics
+  candidate on branch `diag-overpass-fallback` (head 393282d, +~75 lines): the network test probes overpass-api.de then
+  overpass.kumi.systems in the app's own order and says "OK via fallback … (main server … failed …)" instead of FAILED;
+  tiles/GitHub lines unchanged; logic tests; reviewed by sonnet (no defects, nits adopted). NOT merged: GitHub had an open
+  "Incident with Webhooks and Actions" and the push started no workflow run in 35 min (no push event either). Next run:
+  push a small commit to the branch (or merge main into it) to trigger CI, read the report, then ff into main.
   *2026-12-01:* build 76 live, not prerelease; main's run 46491970708 green; no new CI runs; dev_check green. Nothing
   shipped (routine release was yesterday; next not before 12-02). Re-read yesterday's main report: the "ALPR data
   unavailable" was that runner's network (IPv6 connect failure to overpass-api.de; the kumi fallback is tried in code,
