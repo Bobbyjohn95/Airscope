@@ -337,8 +337,15 @@ note "-- diagnostics + network test"
 if tap "MORE ▾"; then
   if tap "Diagnostics"; then
     shot 11b-diagnostics
-    tap "Test network"; sleep 20
-    screen_text > "$OUT/11c-diagnostics.txt"
+    # The test probes each server in turn with the app's 10 s connect / 20 s read timeouts, so on a runner whose
+    # network drops Overpass connections slowly it can take well over 20 s: wait for "Testing…" to go away.
+    tap "Test network"
+    for i in 1 2 3 4 5 6 7 8 9; do
+      sleep 10
+      screen_text > "$OUT/11c-diagnostics.txt"
+      grep -qE "reachable|Some services" "$OUT/11c-diagnostics.txt" && break
+    done
+    grep -qE "reachable|Some services" "$OUT/11c-diagnostics.txt" || note "  network test gave no result within 90 s (or the UI dump failed)"
     shot 11c-diagnostics-network
     grep -E "Map tiles|ALPR data|Updates \(GitHub\)|reachable" "$OUT/11c-diagnostics.txt" | sed 's/^/  /' | tee -a "$SUMMARY"
     dismiss
