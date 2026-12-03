@@ -149,6 +149,17 @@ Coworkers: add bigger ideas here with what / why / risk / size. K: delete a line
   fallback gave no data, "ALPR data unavailable" shown honestly, GitHub API 403 rate-limited "will try again later";
   tiles still loaded: watch the next run). releases/latest = build-76, not prerelease. Freshness (git ls-remote):
   flock-you-esp32 HEAD still ea5dc18; Actions majors unchanged. First routine release this week; next not before 12-02.
+  *2026-12-03:* shipped **build 82** ("v2.9.9", branch `diag-overpass-fallback`): the diagnostics network test probes
+  overpass-api.de then overpass.kumi.systems and says "OK via fallback …" instead of FAILED. Two things found on the way
+  and fixed before merging: (1) the fallback was probed at `/api/status`, which kumi answers with HTTP 500 while serving
+  queries fine (seen in the emulator run: 46 cameras mapped, probe FAILED), so the probe is now a tiny real query on the
+  same `/api/interpreter` path the download uses; (2) the smoke script read the dialog after 20 s while it still said
+  "Testing…", and its first poll fix matched "map server unreachable" as "reachable" (caught by the opus review): now
+  it polls for the verdict line, up to 150 s. Reviews: opus (found the grep defect), sonnet (byte-size wording, poll
+  margin; adopted). Final branch run: "OK via fallback overpass.kumi.systems in 1821 ms (main server overpass-api.de
+  failed after 844 ms: HTTP 502) … All reachable (1 via a fallback server)"; main run 47190762278 green, build-82 live,
+  not prerelease. Second routine release this week (11-30, 12-03): none before Monday 12-07. Freshness: flock-you-esp32
+  HEAD still ea5dc18; OpenFreeMap TileJSON live (planet 20261122), attribution unchanged; Actions majors unchanged.
   *2026-12-02:* build 76 live, not prerelease; main's run 46491970708 green; dev_check green. Built the diagnostics
   candidate on branch `diag-overpass-fallback` (head 393282d, +~75 lines): the network test probes overpass-api.de then
   overpass.kumi.systems in the app's own order and says "OK via fallback … (main server … failed …)" instead of FAILED;
