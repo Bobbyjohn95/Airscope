@@ -149,6 +149,10 @@ Coworkers: add bigger ideas here with what / why / risk / size. K: delete a line
   fallback gave no data, "ALPR data unavailable" shown honestly, GitHub API 403 rate-limited "will try again later";
   tiles still loaded: watch the next run). releases/latest = build-76, not prerelease. Freshness (git ls-remote):
   flock-you-esp32 HEAD still ea5dc18; Actions majors unchanged. First routine release this week; next not before 12-02.
+  *2026-12-04:* build 82 live, not prerelease; main run 47190762278 green; no new CI runs; dev_check green (logic + tile).
+  Check-only day (this week's two routine releases were 11-30 and 12-03). Freshness (git ls-remote / curl): flock-you-esp32
+  HEAD still ea5dc18 (Signatures.kt matches); OpenFreeMap TileJSON 200; Actions majors unchanged (checkout v7, setup-java
+  v6, setup-python v7, upload v7, download v8, gradle v6, emulator-runner v2) vs the workflow's v5/v5/v5/v4/v4/v4/v2.
   *2026-12-03:* shipped **build 82** ("v2.9.9", branch `diag-overpass-fallback`): the diagnostics network test probes
   overpass-api.de then overpass.kumi.systems and says "OK via fallback …" instead of FAILED. Two things found on the way
   and fixed before merging: (1) the fallback was probed at `/api/status`, which kumi answers with HTTP 500 while serving
