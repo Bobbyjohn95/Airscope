@@ -4,6 +4,19 @@ A personal signal-observation app for the Pixel 8 Pro (Android 10+, GrapheneOS-f
 It **only listens**. It reads Wi-Fi beacons and Bluetooth LE advertisements that devices already
 broadcast. It never connects to, jams, deauths or transmits to anything.
 
+## What's new in v3.0: the map stops burning battery while you stand still
+- **The street layer is drawn once, then reused until you move.** Until now the map rebuilt every road, building,
+  park and street name about twenty times a second even when the phone was lying on a desk; that is where a good
+  part of the heat and battery drain came from, and why the screen could freeze for a moment when a dialog opened over
+  a busy map. Now, as soon as the camera has stayed still for a couple of frames, the whole street layer is recorded
+  once and every following frame just replays it on the graphics chip; only you, the devices and the overlays are
+  redrawn. The moment you pan, zoom, tilt, drive, or new tiles arrive, it goes back to drawing live, exactly as before.
+  Same picture (same renderer, same colours, same lines), no new memory of note.
+- **You can see it working:** MORE → Diagnostics now has a "Drawing:" line with the share of frames that reused the
+  layer and the UI-thread time per frame for a drawn vs a reused layer. On the emulator test, 88% of frames reused it.
+- **Honest limit:** while driving in DRIVE or heading-up view the map turns with you every frame, so nothing is reused
+  there; the saving is for standing, sitting and walking with the map north-up.
+
 ## What's new in v2.9.9: the network test checks the backup camera server too
 - **MORE → Diagnostics → Test network no longer says "ALPR data: FAILED" when only the main camera server is down.**
   The app has always fallen back to a second Overpass server (overpass.kumi.systems) when the main one
