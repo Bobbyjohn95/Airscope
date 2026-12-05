@@ -1,6 +1,7 @@
 package com.k.airscope
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -248,32 +249,13 @@ class MapView3D(ctx: Context) : View(ctx) {
         val yr = Math.toRadians(yaw.toDouble()); val prr = Math.toRadians(pitch.toDouble())
         cY = cos(yr).toFloat(); sY = sin(yr).toFloat(); cP = cos(prr).toFloat(); sP = sin(prr).toFloat()
 
-        c.drawColor(Ui.BG)
         val f = frame
         val me = f?.let { userXY(it) }
         val ux = me?.first ?: camX
         val uy = me?.second ?: camY
-        val ext = rangeM * (if (pitch > 20f) 3.2 else 1.7)
 
-        // Ground plate + horizon fade in 3D
-        if (pitch > 5f) {
-            fill.color = Ui.PANEL; fill.alpha = 255
-            groundCircle(camX, camY, rangeM * 3.0, 64)
-            c.drawPath(path, fill)
-        }
-
-        if (viewMode == ViewMode.RADAR) {
-            drawRadar(c, ux, uy)
-        } else if (f != null && chunks.isNotEmpty()) {
-            // Older chunks first so the newest (most detailed, nearest you) draws on top
-            val order = chunks.asReversed()
-            for (m in order) withChunk(f, m) { drawAreas(c, m, ext) }
-            for (m in order) withChunk(f, m) { drawRoads(c, m, ext) }
-            for ((i, m) in chunks.withIndex()) withChunk(f, m) { drawBuildings(c, m, ext, f, i) }
-            val seen = HashSet<String>(); roadLabelCount = 0
-            for (m in chunks) withChunk(f, m) { drawRoadLabels(c, m, ext, seen) }
-            drawPredicted(c, f)
-        } else drawGrid(c)
+        drawStreetLayer(c, f)
+        if (viewMode == ViewMode.RADAR) drawRadar(c, ux, uy)
 
         drawUser(c, ux, uy, now)
         drawDevices(c, f, ux, uy, dt)
@@ -294,6 +276,112 @@ class MapView3D(ctx: Context) : View(ctx) {
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
         if (hasWindowFocus) { lastFrame = 0L; invalidate() }
+    }
+
+    // ------------------------------------------------------------------ street layer cache
+    //
+    // The street layer (background, ground plate, water/parks, roads, buildings, road names, predicted route) depends
+    // only on the camera and the loaded tiles, not on you or the devices. While the camera moves it is drawn straight
+    // to the screen every frame, exactly as before. Once the camera has stayed put for one frame it is rendered once
+    // into a bitmap and every following frame just copies that bitmap, so an idle map (standing still, phone on a
+    // desk, a dialog open on top) costs a blit instead of a few thousand paths at 20 fps: cooler phone, longer battery,
+    // and the UI thread stays responsive. Anything that changes what the layer would look like (tiles, view mode, the
+    // predicted route, the view size, a sub-pixel camera drift that would move a line) throws the bitmap away.
+
+    private var streetBmp: Bitmap? = null
+    private var streetCanvas: Canvas? = null
+    private var streetBmpFailed = false
+    /** Camera the bitmap (or the last direct frame) was drawn for. */
+    private var sCamX = Double.NaN; private var sCamY = 0.0; private var sRange = 1.0; private var sYaw = 0f; private var sPitch = 0f
+    private var sChunks: List<MapData>? = null; private var sMode: ViewMode? = null; private var sRoute: List<DoubleArray>? = null
+    private var sW = 0; private var sH = 0
+    /** True once the bitmap holds the layer for the key above. */
+    private var streetCached = false
+    /** Diagnostics: frames that drew the layer directly, frames that rendered it into the bitmap, frames that reused it. */
+    @Volatile var streetDirect = 0L
+    @Volatile var streetRendered = 0L
+    @Volatile var streetReused = 0L
+    @Volatile var streetLastRenderMs = 0L
+
+    /** Same picture as the last street draw, to within a quarter pixel / a fiftieth of a degree. */
+    private fun streetKeyMatches(route: List<DoubleArray>): Boolean {
+        if (sCamX.isNaN() || sW != width || sH != height || sChunks !== chunks || sMode != viewMode || sRoute !== route) return false
+        val pxPerM = rad / rangeM
+        return abs(camX - sCamX) * pxPerM < 0.25 && abs(camY - sCamY) * pxPerM < 0.25 &&
+            abs(ln(rangeM / sRange)) < 0.0005 &&
+            abs(Geo.signedDiff(yaw.toDouble(), sYaw.toDouble())) < 0.02 && abs(pitch - sPitch) < 0.02
+    }
+
+    private fun rememberStreetKey(route: List<DoubleArray>) {
+        sCamX = camX; sCamY = camY; sRange = rangeM; sYaw = yaw; sPitch = pitch
+        sChunks = chunks; sMode = viewMode; sRoute = route; sW = width; sH = height
+    }
+
+    private fun drawStreetLayer(c: Canvas, f: LocalProj?) {
+        val route = predictedRoute()
+        val same = streetKeyMatches(route)
+        if (same && streetCached) {
+            streetBmp?.let { c.drawBitmap(it, 0f, 0f, null); streetReused++; return }
+        }
+        if (same && !streetBmpFailed) {
+            // The camera has rested for a frame: render once into the bitmap, then reuse it
+            val bmp = streetBitmap()
+            val bc = streetCanvas
+            if (bmp != null && bc != null) {
+                val t0 = SystemClock.uptimeMillis()
+                rememberStreetKey(route) // the bitmap is exact for this camera, so later frames compare against it
+                renderStreetLayer(bc, f, route)
+                streetLastRenderMs = SystemClock.uptimeMillis() - t0
+                streetCached = true
+                streetRendered++
+                c.drawBitmap(bmp, 0f, 0f, null)
+                return
+            }
+        }
+        // Moving (or first frame at this camera): draw straight to the screen, as always
+        streetCached = false
+        rememberStreetKey(route)
+        renderStreetLayer(c, f, route)
+        streetDirect++
+    }
+
+    private fun streetBitmap(): Bitmap? {
+        val w = width; val h = height
+        streetBmp?.let { if (it.width == w && it.height == h) return it; it.recycle(); streetBmp = null; streetCanvas = null }
+        return try {
+            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { streetBmp = it; streetCanvas = Canvas(it) }
+        } catch (e: OutOfMemoryError) {
+            streetBmpFailed = true // keep drawing directly: slower, never wrong
+            null
+        }
+    }
+
+    /** Everything under you and the devices, for the current camera. [c] is the screen or the cache bitmap. */
+    private fun renderStreetLayer(c: Canvas, f: LocalProj?, route: List<DoubleArray>) {
+        c.drawColor(Ui.BG)
+        val ext = rangeM * (if (pitch > 20f) 3.2 else 1.7)
+        // Ground plate + horizon fade in 3D
+        if (pitch > 5f) {
+            fill.color = Ui.PANEL; fill.alpha = 255
+            groundCircle(camX, camY, rangeM * 3.0, 64)
+            c.drawPath(path, fill)
+        }
+        if (viewMode == ViewMode.RADAR) return
+        if (f != null && chunks.isNotEmpty()) {
+            // Older chunks first so the newest (most detailed, nearest you) draws on top
+            val order = chunks.asReversed()
+            for (m in order) withChunk(f, m) { drawAreas(c, m, ext) }
+            for (m in order) withChunk(f, m) { drawRoads(c, m, ext) }
+            for ((i, m) in chunks.withIndex()) withChunk(f, m) { drawBuildings(c, m, ext, f, i) }
+            val seen = HashSet<String>(); roadLabelCount = 0
+            for (m in chunks) withChunk(f, m) { drawRoadLabels(c, m, ext, seen) }
+            drawPredicted(c, f, route)
+        } else drawGrid(c)
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        streetBmp?.recycle(); streetBmp = null; streetCanvas = null; streetCached = false
     }
 
     /** Devices with no known direction that the map views don't draw (shown in the list / RADAR). */
@@ -559,8 +647,7 @@ class MapView3D(ctx: Context) : View(ctx) {
     }
 
     /** Dashed line along the road the app expects you to take (driving): its tiles are preloaded. */
-    private fun drawPredicted(c: Canvas, f: LocalProj) {
-        val pts = predictedRoute()
+    private fun drawPredicted(c: Canvas, f: LocalProj, pts: List<DoubleArray>) {
         if (pts.size < 2) return
         path.reset()
         var any = false
