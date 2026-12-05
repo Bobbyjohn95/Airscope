@@ -349,9 +349,12 @@ if tap "MORE ▾"; then
     grep -qE "^(All reachable|Nothing reachable|Some services)" "$OUT/11c-diagnostics.txt" || note "  network test gave no result within 150 s (or the UI dump failed)"
     shot 11c-diagnostics-network
     grep -E "^(Map tiles|ALPR data|Updates \(GitHub\)|All reachable|Nothing reachable|Some services)" "$OUT/11c-diagnostics.txt" | sed 's/^/  /' | tee -a "$SUMMARY"
-    # Street-layer cache (v3.0): while the camera rests, frames reuse one drawn bitmap. The share should be high
+    # Street-layer cache (v3.0): while the camera rests, frames replay one recorded street layer. The share should be high
     # after the long still stretches of this test; "0%" with many frames would mean the cache never engages.
-    grep -E "^Drawing:" "$OUT/11c-diagnostics.txt" | sed 's/^/  /' | tee -a "$SUMMARY" || note "  (Drawing line not in the dump)"
+    if grep -qE "^Drawing:" "$OUT/11c-diagnostics.txt"; then
+      grep -E "^Drawing:" "$OUT/11c-diagnostics.txt" | sed 's/^/  /' | tee -a "$SUMMARY"
+      grep -qE "^Drawing: 0% of [0-9]{3,}" "$OUT/11c-diagnostics.txt" && note "  WARN street-layer cache never engaged"
+    else note "  (Drawing line not in the dump)"; fi
     dismiss
   fi
 fi

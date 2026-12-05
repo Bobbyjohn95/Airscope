@@ -1,12 +1,12 @@
 package com.k.airscope
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RenderNode
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.view.GestureDetector
@@ -282,34 +282,39 @@ class MapView3D(ctx: Context) : View(ctx) {
     //
     // The street layer (background, ground plate, water/parks, roads, buildings, road names, predicted route) depends
     // only on the camera and the loaded tiles, not on you or the devices. While the camera moves it is drawn straight
-    // to the screen every frame, exactly as before. Once the camera has stayed put for one frame it is rendered once
-    // into a bitmap and every following frame just copies that bitmap, so an idle map (standing still, phone on a
-    // desk, a dialog open on top) costs a blit instead of a few thousand paths at 20 fps: cooler phone, longer battery,
-    // and the UI thread stays responsive. Anything that changes what the layer would look like (tiles, view mode, the
-    // predicted route, the view size, a sub-pixel camera drift that would move a line) throws the bitmap away.
+    // to the screen every frame, exactly as before. Once the camera has stayed put for a couple of frames the layer is
+    // recorded once into a RenderNode (a GPU display list, API 29+) and every following frame replays that list, so an
+    // idle map (standing still, phone on a desk, a dialog open on top) skips the few thousand path builds per frame that
+    // used to run at 20 fps: cooler phone, longer battery, a UI thread with time for input. Same rasterizer as a direct
+    // draw, so the picture is the same; no bitmap, so no 16 MB of memory. Anything that changes what the layer would
+    // look like (tiles, view mode, the predicted route, the view size, a camera drift that would move a line by a
+    // fraction of a pixel) drops the recording. On a canvas without hardware acceleration the layer is drawn directly.
 
-    private var streetBmp: Bitmap? = null
-    private var streetCanvas: Canvas? = null
-    private var streetBmpFailed = false
-    /** Camera the bitmap (or the last direct frame) was drawn for. */
+    private var streetNode: RenderNode? = null
+    /** Camera the recording (or the last direct frame) was drawn for. */
     private var sCamX = Double.NaN; private var sCamY = 0.0; private var sRange = 1.0; private var sYaw = 0f; private var sPitch = 0f
     private var sChunks: List<MapData>? = null; private var sMode: ViewMode? = null; private var sRoute: List<DoubleArray>? = null
     private var sW = 0; private var sH = 0
-    /** True once the bitmap holds the layer for the key above. */
+    /** True once the RenderNode holds the layer for the key above. */
     private var streetCached = false
-    /** Diagnostics: frames that drew the layer directly, frames that rendered it into the bitmap, frames that reused it. */
-    @Volatile var streetDirect = 0L
-    @Volatile var streetRendered = 0L
-    @Volatile var streetReused = 0L
-    @Volatile var streetLastRenderMs = 0L
+    /** Consecutive frames in which the camera did not move. */
+    private var stillFrames = 0
+    /** Diagnostics (read on the UI thread): frames drawn directly while moving, recordings made, frames that replayed one. */
+    var streetDirect = 0L; private set
+    var streetRendered = 0L; private set
+    var streetReused = 0L; private set
+    var streetLastRenderMs = 0L; private set
 
-    /** Same picture as the last street draw, to within a quarter pixel / a fiftieth of a degree. */
+    /**
+     * Same picture as the last street draw: the camera within 1/16 px at the screen centre (nearby ground in a tilted view
+     * is drawn up to ~4x larger, so that is a quarter pixel at worst), zoom within 0.05 %, yaw and pitch within 0.005 deg.
+     */
     private fun streetKeyMatches(route: List<DoubleArray>): Boolean {
         if (sCamX.isNaN() || sW != width || sH != height || sChunks !== chunks || sMode != viewMode || sRoute !== route) return false
         val pxPerM = rad / rangeM
-        return abs(camX - sCamX) * pxPerM < 0.25 && abs(camY - sCamY) * pxPerM < 0.25 &&
+        return abs(camX - sCamX) * pxPerM < 0.0625 && abs(camY - sCamY) * pxPerM < 0.0625 &&
             abs(ln(rangeM / sRange)) < 0.0005 &&
-            abs(Geo.signedDiff(yaw.toDouble(), sYaw.toDouble())) < 0.02 && abs(pitch - sPitch) < 0.02
+            abs(Geo.signedDiff(yaw.toDouble(), sYaw.toDouble())) < 0.005 && abs(pitch - sPitch) < 0.005
     }
 
     private fun rememberStreetKey(route: List<DoubleArray>) {
@@ -320,43 +325,46 @@ class MapView3D(ctx: Context) : View(ctx) {
     private fun drawStreetLayer(c: Canvas, f: LocalProj?) {
         val route = predictedRoute()
         val same = streetKeyMatches(route)
+        stillFrames = if (same) stillFrames + 1 else 0
         if (same && streetCached) {
-            streetBmp?.let { c.drawBitmap(it, 0f, 0f, null); streetReused++; return }
+            val node = streetNode
+            if (node != null && node.hasDisplayList()) { c.drawRenderNode(node); streetReused++; return }
         }
-        if (same && !streetBmpFailed) {
-            // The camera has rested for a frame: render once into the bitmap, then reuse it
-            val bmp = streetBitmap()
-            val bc = streetCanvas
-            if (bmp != null && bc != null) {
-                val t0 = SystemClock.uptimeMillis()
-                rememberStreetKey(route) // the bitmap is exact for this camera, so later frames compare against it
-                renderStreetLayer(bc, f, route)
-                streetLastRenderMs = SystemClock.uptimeMillis() - t0
-                streetCached = true
-                streetRendered++
-                c.drawBitmap(bmp, 0f, 0f, null)
-                return
-            }
+        // Record only once the camera has rested for two frames and no finger is down, so a pause mid-gesture or the
+        // tail of a zoom/tilt animation does not pay for a recording it will throw away next frame.
+        if (same && stillFrames >= 2 && !touching && c.isHardwareAccelerated) {
+            val node = streetNode ?: RenderNode("street").also { streetNode = it }
+            node.setPosition(0, 0, width, height)
+            val t0 = SystemClock.uptimeMillis()
+            val rc = node.beginRecording()
+            try {
+                rememberStreetKey(route) // the recording is exact for this camera: later frames compare against it
+                renderStreetLayer(rc, f, route)
+            } finally { node.endRecording() }
+            streetLastRenderMs = SystemClock.uptimeMillis() - t0
+            streetCached = true
+            streetRendered++
+            c.drawRenderNode(node)
+            return
         }
-        // Moving (or first frame at this camera): draw straight to the screen, as always
+        // Moving (or just arrived here): draw straight to the screen, as always
         streetCached = false
         rememberStreetKey(route)
         renderStreetLayer(c, f, route)
         streetDirect++
     }
 
-    private fun streetBitmap(): Bitmap? {
-        val w = width; val h = height
-        streetBmp?.let { if (it.width == w && it.height == h) return it; it.recycle(); streetBmp = null; streetCanvas = null }
-        return try {
-            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { streetBmp = it; streetCanvas = Canvas(it) }
-        } catch (e: OutOfMemoryError) {
-            streetBmpFailed = true // keep drawing directly: slower, never wrong
-            null
-        }
+    private fun dropStreetCache() {
+        streetNode?.discardDisplayList(); streetCached = false; stillFrames = 0
     }
 
-    /** Everything under you and the devices, for the current camera. [c] is the screen or the cache bitmap. */
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); dropStreetCache() }
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != VISIBLE) dropStreetCache()
+    }
+
+    /** Everything under you and the devices, for the current camera. [c] is the screen or the recording canvas. */
     private fun renderStreetLayer(c: Canvas, f: LocalProj?, route: List<DoubleArray>) {
         c.drawColor(Ui.BG)
         val ext = rangeM * (if (pitch > 20f) 3.2 else 1.7)
@@ -377,11 +385,6 @@ class MapView3D(ctx: Context) : View(ctx) {
             for (m in chunks) withChunk(f, m) { drawRoadLabels(c, m, ext, seen) }
             drawPredicted(c, f, route)
         } else drawGrid(c)
-    }
-
-    override fun onDetachedFromWindow() {
-        super.onDetachedFromWindow()
-        streetBmp?.recycle(); streetBmp = null; streetCanvas = null; streetCached = false
     }
 
     /** Devices with no known direction that the map views don't draw (shown in the list / RADAR). */

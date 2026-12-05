@@ -690,7 +690,7 @@ class MainActivity : Activity() {
         val fr = radar.streetReused + radar.streetDirect + radar.streetRendered
         if (fr > 0) append("Drawing: ").append(radar.streetReused * 100 / fr).append("% of ").append(fr)
             .append(" frames reused the drawn street layer (").append(radar.streetDirect).append(" drawn while moving, ")
-            .append(radar.streetRendered).append(" renders, last ").append(radar.streetLastRenderMs).append(" ms)\n")
+            .append(radar.streetRendered).append(" recordings, last ").append(radar.streetLastRenderMs).append(" ms)\n")
 
         append("\n== Mapped ALPR cameras ==\n").append(s.alprStatus.ifEmpty { if (Engine.alprOn) "not loaded yet" else "off" }).append('\n')
 
