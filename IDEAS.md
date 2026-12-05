@@ -18,8 +18,8 @@ the project log (and `docs/coworker-history.md` for the old ones), not here.
   (the chip row can't even be scrolled). This is the root cause behind most emulator flakiness.
 - **Risk:** medium. 3D tilt and depth order; cache invalidation; must look identical. Emulator screenshots checked
   side by side with the current look; frame-time numbers from the report before/after.
-- **Size:** ~150-250 lines in MapView3D, one or two runs. *Status: built 2026-12-05 on branch `map-layer-cache` (RenderNode
-  display list, replayed while the camera rests; reviewed twice by opus; first emulator run green, 88% of frames reused).*
+- **Size:** ~150-250 lines in MapView3D, one or two runs. *Status: shipped 2026-12-05 as build 91 (RenderNode display list replayed while the camera rests; 90% of
+  emulator frames reused; also fixed a crash on a non-JSON camera-server answer found on the way).*
 
 ### 2. v3.1 — Trip report: what happened while you were out
 - **What:** when a scan session ends (STOP, or on demand from MORE), a plain-words summary: how long and how far,
