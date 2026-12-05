@@ -346,6 +346,9 @@ class GeoTracker {
 
     // ---------------------------------------------------------------- mapped ALPRs
 
+    /** Last failure reason written to the session log (retries every 2 min: log a reason once, not every time). */
+    private var alprLastLogged: String? = null
+
     private fun maybeFetchAlprs() {
         val la = lat ?: return
         val lo = lon ?: return
@@ -369,6 +372,7 @@ class GeoTracker {
                     alprLat = la; alprLon = lo; alprAt = System.currentTimeMillis()
                     status = "${alprs.size} mapped within 8 km"
                     saveCache("alpr_cache.txt", la, lo, json)
+                    alprLastLogged = null
                     Engine.store.log("SYS", "Mapped ALPR data: ${alprs.size} within 8 km")
                 }.onFailure { e ->
                     alprFailAt = System.currentTimeMillis()
@@ -378,7 +382,7 @@ class GeoTracker {
                     warn = if (reason.startsWith("not JSON") || reason.startsWith("empty answer") || reason.startsWith("Overpass busy"))
                         "Camera map servers answered without data ($reason); will retry"
                     else "Couldn't download map data (no internet, or GrapheneOS Network permission off)"
-                    Engine.store.log("SYS", "ALPR map download failed: $reason")
+                    if (reason != alprLastLogged) { alprLastLogged = reason; Engine.store.log("SYS", "ALPR map download failed: $reason") }
                 }
             }
         }.apply { isDaemon = true }.start()
