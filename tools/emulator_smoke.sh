@@ -353,7 +353,7 @@ if tap "MORE ▾"; then
     # after the long still stretches of this test; "0%" with many frames would mean the cache never engages.
     if grep -qE "^Drawing:" "$OUT/11c-diagnostics.txt"; then
       grep -E "^Drawing:" "$OUT/11c-diagnostics.txt" | sed 's/^/  /' | tee -a "$SUMMARY"
-      grep -qE "^Drawing: 0% of [0-9]{3,}" "$OUT/11c-diagnostics.txt" && note "  WARN street-layer cache never engaged"
+      grep -qE "^Drawing: 0% of [0-9]{3,}" "$OUT/11c-diagnostics.txt" && note "  WARN: street-layer cache never engaged"
     else note "  (Drawing line not in the dump)"; fi
     dismiss
   fi

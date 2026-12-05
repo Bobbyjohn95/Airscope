@@ -326,7 +326,7 @@ class MapView3D(ctx: Context) : View(ctx) {
         val route = predictedRoute()
         val same = streetKeyMatches(route)
         stillFrames = if (same) stillFrames + 1 else 0
-        if (same && streetCached) {
+        if (same && streetCached && c.isHardwareAccelerated) { // a software canvas (bitmap capture) cannot replay a node
             val node = streetNode
             if (node != null && node.hasDisplayList()) { c.drawRenderNode(node); streetReused++; return }
         }
