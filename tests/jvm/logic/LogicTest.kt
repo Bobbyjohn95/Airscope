@@ -1202,17 +1202,20 @@ fun main() {
 
         val t = 1_700_000_000_000L
         fun row(title: String, cat: Category, kind: Kind = Kind.BLE, sightings: Int = 1, score: Int = 0, tags: List<String> = emptyList(),
-                follow: Double = 0.0, days: Int = 0, grade: Char? = null, tracker: Boolean = false, place: String = "") =
-            Trip.Row(title, kind, cat, sightings, score, tags, follow, days, grade, place, tracker)
+                follow: Double = 0.0, days: Int = 0, grade: Char? = null, tracker: Boolean = false, place: String = "", spread: Double = 0.0,
+                yours: Boolean = false, fixed: Boolean = false) =
+            Trip.Row(title, kind, cat, sightings, score, tags, follow, days, grade, place, tracker, spread, yours, fixed)
         val rows = listOf(
             row("Sarah's iPhone", Category.PHONE), row("Galaxy Buds2", Category.WEARABLE, days = 3),
-            row("AirTag", Category.TRACKER, score = 55, tags = listOf("following"), follow = 2600.0, tracker = true),
+            row("AirTag", Category.TRACKER, score = 55, sightings = 3, spread = 2100.0, tags = listOf("following"), follow = 0.0, tracker = true),
             row("Tile", Category.TRACKER, days = 1, tracker = true),
-            row("HomeNet", Category.NETWORK, Kind.WIFI, days = 4, grade = 'A'), row("xfinitywifi", Category.NETWORK, Kind.WIFI, days = 1, grade = 'F'),
-            row("Linksys", Category.NETWORK, Kind.WIFI, days = 1, grade = 'D'),
-            row("ESP32 Marauder", Category.NETWORK, Kind.WIFI, score = 60, tags = listOf("attack-tool"), days = 1, grade = 'F'),
-            row("Ring Doorbell", Category.CAMERA_IOT, sightings = 3, days = 2, place = "Never seen at Home before", tags = listOf("new-here")),
+            row("HomeNet", Category.NETWORK, Kind.WIFI, days = 4, grade = 'A', fixed = true), row("xfinitywifi", Category.NETWORK, Kind.WIFI, days = 1, grade = 'F', fixed = true),
+            row("Linksys", Category.NETWORK, Kind.WIFI, days = -1, grade = 'D', fixed = true),
+            row("ESP32 Marauder", Category.NETWORK, Kind.WIFI, score = 60, tags = listOf("attack-tool"), days = 1, grade = 'F', fixed = true),
+            row("Ring Doorbell", Category.CAMERA_IOT, sightings = 3, days = 2, place = "Never seen at Home before", tags = listOf("new-here"), fixed = true),
+            row("Hue Bridge", Category.CAMERA_IOT, days = 2, place = "Usual here; also known from Work", fixed = true),
             row("Toyota", Category.VEHICLE, follow = 2100.0),
+            row("My Pixel Watch", Category.WEARABLE, follow = 3400.0, yours = true),
         )
         val log = SecurityLog(); log.add("BLE-SPAM", "flood", t + 60_000, null, null); log.add("BLE-SPAM", "flood", t + 120_000, null, null)
         val cams = listOf(Trip.Camera("Flock Safety ALPR", t + 10 * 60_000, 102.0), Trip.Camera("Flock Safety ALPR", t + 20 * 60_000, 1200.0))
@@ -1221,25 +1224,37 @@ fun main() {
         val txt = rep.text
         check("trip: header with duration and distance", txt.contains("(51 min)") && txt.contains("Distance: about 3.4 km by GPS"), txt.lines().take(2))
         check("trip: places line", txt.contains("Places: Home 20 min"))
-        check("trip: device counts by category", txt.contains("Devices: 10 heard") && txt.contains("4 networks & other") && txt.contains("2 trackers"), txt)
-        check("trip: first-ever / known / random addresses, honestly", txt.contains("4 never seen before, 3 seen on earlier days; 3 use random addresses"), txt)
-        check("trip: came back", txt.contains("Came back after a 3+ min gap: Ring Doorbell (3×)"))
-        check("trip: followed you names the tracker with distance", txt.contains("Followed you: 1 device") && txt.contains("AirTag · TRACK · with you for 2.6 km · score 55"), txt)
-        check("trip: trackers heard line", txt.contains("Trackers heard: 2 (AirTag, Tile)."))
-        check("trip: security section", txt.contains("Attack / audit tool: ESP32 Marauder (score 60)") && txt.contains("New at a marked place: Ring Doorbell · Never seen at Home before") && txt.contains("Bluetooth pairing spam ×2"), txt)
-        check("trip: network grades", txt.contains("Networks: 4 · grades A 1, D 1, F 2") && txt.contains("2 open, 1 outdated (WEP)"), txt)
-        check("trip: cameras passed with time and distance", txt.contains("Cameras passed: 2") && txt.contains("Flock Safety ALPR · 102 m") && txt.contains("· 1.2 km"), txt)
-        check("trip: headline", rep.headline == "51 min · 3.4 km · 10 devices · 1 followed you · 2 cameras passed · 1 security finding", rep.headline)
+        check("trip: device counts by category", txt.contains("Devices: 12 heard") && txt.contains("4 networks & other") && txt.contains("2 trackers"), txt)
+        check("trip: today / known / can't tell, honestly", txt.contains("3 first heard today, 4 known from earlier days; 4 use random addresses, 1 were heard too briefly to check, so AirScope can't tell"), txt)
+        check("trip: came back", txt.contains("Came back after a 3+ min gap: AirTag (3×), Ring Doorbell (3×)"), txt)
+        check("trip: followed you = appeared across places, not the current stretch", txt.contains("Followed you: 1 device") && txt.contains("AirTag · TRACK · appeared 3× up to 2.1 km apart · score 55") && !txt.contains("with you for 0 m"), txt)
+        check("trip: trackers heard; the following one is not called 'moved with you for 0 m'", txt.contains("Trackers heard: 2 (AirTag, Tile)") && !txt.contains("None of them moved"), txt)
+        check("trip: your own gear is not 'moved with you'", !txt.contains("Pixel Watch"), txt)
+        check("trip: security section counts and lists, 'Usual here' gear is not new", txt.contains("Security: 4 findings") && txt.contains("Attack / audit tool: ESP32 Marauder (score 60)") &&
+            txt.contains("New at a marked place: Ring Doorbell · Never seen at Home before") && !txt.contains("Hue Bridge") && txt.contains("Bluetooth pairing spam ×2"), txt)
+        check("trip: access points by grade, weak is not only WEP", txt.contains("Wi-Fi access points: 4 · grades A 1, D 1, F 2") && txt.contains("2 open, 1 weak (WEP, old WPA, or WPS on)"), txt)
+        check("trip: camera alerts with time and distance, not 'passed'", txt.contains("Mapped cameras alerted: 2 (ahead or nearby") && txt.contains("Flock Safety ALPR · 102 m") && txt.contains("· 1.2 km") && !txt.contains("passed"), txt)
+        check("trip: headline", rep.headline == "51 min · 3.4 km · 12 devices · 1 followed you · 2 camera alerts · 4 security findings", rep.headline)
         check("trip: minutes", rep.minutes == 51 && !rep.live)
-        check("trip: nothing is called certain", txt.endsWith("\"unknown\" means AirScope could not tell.") && !txt.contains("AirTag kept") )
+        check("trip: nothing is called certain", txt.endsWith("\"unknown\" means AirScope could not tell."))
 
-        val quiet = Trip.build(Trip.Input(t, t + 3 * 60_000, null, listOf(row("HomeNet", Category.NETWORK, Kind.WIFI, days = 4, grade = 'A')), emptyList(), emptyList(), emptyList()))
-        check("trip: no GPS -> distance unknown, cameras unchecked", quiet.text.contains("Distance: unknown (no GPS fix during this trip)") && quiet.text.contains("Cameras passed: none alerted (no GPS"), quiet.text)
-        check("trip: quiet trip says nothing followed, nothing to report", quiet.text.contains("Followed you: nothing.") && quiet.text.contains("Security: nothing to report.") && quiet.headline == "3 min · 1 device · nothing followed you", quiet.headline)
+        // A tracker that rides along without a gap never gets the "following" tag (that needs 3 far-apart appearances), but it is the thing to say
+        val rider = Trip.build(Trip.Input(t, t + 20 * 60_000, 5000.0, listOf(row("AirTag", Category.TRACKER, score = 35, follow = 5000.0, tracker = true)), emptyList(), emptyList(), emptyList()))
+        check("trip: a tracker riding along 5 km is reported, not 'none stayed with you'", rider.text.contains("AirTag moved with you for 5.0 km · score 35: if it isn't yours, look for it") &&
+            rider.text.contains("see the tracker line below") && !rider.text.contains("None of them") && rider.headline.contains("1 tracker moved with you"), rider.text + rider.headline)
+        val quiet = Trip.build(Trip.Input(t, t + 3 * 60_000, null, listOf(row("HomeNet", Category.NETWORK, Kind.WIFI, days = 4, grade = 'A', fixed = true), row("Tile", Category.TRACKER, tracker = true)), emptyList(), emptyList(), emptyList()))
+        check("trip: no GPS -> distance, following and cameras unknown", quiet.text.contains("Distance: unknown (no precise GPS fix") && quiet.text.contains("Followed you: unknown.") &&
+            quiet.text.contains("Mapped cameras: no alert (no GPS fix") && !quiet.text.contains("None of them") && quiet.headline == "3 min · 2 devices · following unknown (no GPS)", quiet.text + quiet.headline)
+        val clear = Trip.build(Trip.Input(t, t + 3 * 60_000, 800.0, listOf(row("HomeNet", Category.NETWORK, Kind.WIFI, days = 4, grade = 'A', fixed = true)), emptyList(), emptyList(), emptyList(), cameraAlerts = false))
+        check("trip: quiet trip, camera alerts off", clear.text.contains("Followed you: nothing.") && clear.text.contains("Security: nothing to report.") && clear.text.contains("Mapped cameras: alerts were off") &&
+            clear.headline == "3 min · 800 m · 1 device · nothing followed you", clear.headline)
         val crowd = (1..6).map { row("Phone $it", Category.PHONE, follow = 2500.0) }
         val bus = Trip.build(Trip.Input(t, t + 30 * 60_000, 50.0, crowd, emptyList(), emptyList(), emptyList(), live = true))
         check("trip: a crowd moving with you is not following", bus.text.contains("6 devices moved with you at once (a bus, train or group), which is not following") && bus.text.contains("Distance: you stayed put"), bus.text)
         check("trip: live report says so far", bus.live && bus.text.startsWith("Trip so far · ") && !bus.text.contains("earlier days"))
+        val two = Trip.build(Trip.Input(t, t + 30 * 60_000, 9000.0, crowd.take(2) + row("Nest Cam", Category.CAMERA_IOT, follow = 9000.0, fixed = true), emptyList(), emptyList(), emptyList()))
+        check("trip: a couple of passengers are named; fixed gear never 'moves with you'", two.text.contains("2 devices moved with you (Phone 1, Phone 2): a passenger's or your own") && !two.text.contains("Nest Cam"), two.text)
+        check("trip: heard count survives a capped row list", Trip.headline(Trip.Input(t, t + 60_000, null, crowd, emptyList(), emptyList(), emptyList(), heard = 2500)).contains("2500 devices"))
         check("trip: worth it = something heard or a minute", !Trip.worthIt(Trip.Input(t, t + 30_000, null, emptyList(), emptyList(), emptyList(), emptyList())) &&
             Trip.worthIt(Trip.Input(t, t + 61_000, null, emptyList(), emptyList(), emptyList(), emptyList())) && Trip.worthIt(Trip.Input(t, t + 1000, null, crowd, emptyList(), emptyList(), emptyList())))
         check("trip: durations", Trip.duration(30_000) == "under a minute" && Trip.duration(59 * 60_000) == "59 min" && Trip.duration(120 * 60_000) == "2 h" && Trip.duration(135 * 60_000) == "2 h 15 min")

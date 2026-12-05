@@ -3,6 +3,7 @@ package com.k.airscope
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.NotificationManager
 import android.bluetooth.BluetoothManager
 import android.content.ContentValues
 import android.content.Intent
@@ -119,8 +120,8 @@ class MainActivity : Activity() {
     private var lastListVersion = -1L
     private var lastListAt = 0L
     private var pendingStart = false
-    /** STOP was pressed here at this time: show the trip report as soon as the engine has built it. */
-    private var tripWantedSince = 0L
+    /** The last trip report this screen has shown (or found on open): a new one appearing while the app is up opens the card. */
+    private var shownTrip: Trip.Report? = Engine.lastTrip
     private var hudUrl: String? = null
     private var hudUrlAt = 0L
 
@@ -176,7 +177,8 @@ class MainActivity : Activity() {
         }
         if (i?.getBooleanExtra(Notifier.EXTRA_TRIP, false) == true) {
             i.removeExtra(Notifier.EXTRA_TRIP)
-            Engine.lastTrip?.let { r -> ui.post { showTrip(r) } }
+            val r = Engine.lastTrip
+            if (r != null) ui.post { showTrip(r) } else toast("That trip report is gone (the app was restarted); the next STOP makes a new one")
         }
     }
 
@@ -354,7 +356,6 @@ class MainActivity : Activity() {
 
     private fun toggleScan() {
         if (Engine.running) {
-            tripWantedSince = System.currentTimeMillis()
             ScanService.stop(this)
         } else if (granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
             ScanService.start(this)
@@ -482,7 +483,7 @@ class MainActivity : Activity() {
                 13 -> showLan()
                 14 -> showSecurityLog()
                 15 -> showPlaces()
-                16 -> if (Engine.running) Engine.tripNow { r -> ui.post { if (r != null && !isDestroyed) showTrip(r) } }
+                16 -> if (Engine.running) Engine.tripNow { r -> ui.post { (r ?: Engine.lastTrip)?.let { if (!isDestroyed) showTrip(it) } } }
                       else Engine.lastTrip?.let { showTrip(it) } ?: toast("No trip yet: a report is made when a scan ends (STOP)")
             }
             true
@@ -525,6 +526,7 @@ class MainActivity : Activity() {
     /** What the scan session added up to, in plain words: shown when STOP is pressed here, or from MORE at any time. */
     private fun showTrip(r: Trip.Report) {
         if (isFinishing || isDestroyed) return
+        if (!r.live) { shownTrip = r; runCatching { getSystemService(NotificationManager::class.java).cancel(Notifier.TRIP_ID) } }
         val tv = text(r.text, 11.5f, Color.LTGRAY).apply { setPadding(dp(16), dp(8), dp(16), dp(8)); setTextIsSelectable(true) }
         AlertDialog.Builder(this).setTitle(if (r.live) "Trip so far" else "Trip report")
             .setView(ScrollView(this).apply { addView(tv) })
@@ -977,11 +979,8 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         val s = Engine.snapshot
-        if (tripWantedSince > 0L && !s.scanning) {
-            val r = Engine.lastTrip
-            if (r != null && r.end >= tripWantedSince) { tripWantedSince = 0L; showTrip(r) }
-            else if (System.currentTimeMillis() - tripWantedSince > 10_000L) tripWantedSince = 0L // nothing worth a report
-        }
+        // A scan just ended (STOP here, or from the notification with the app on screen): open its report once.
+        Engine.lastTrip?.let { r -> if (r !== shownTrip && !s.scanning) { shownTrip = r; showTrip(r) } }
         val q = searchQuery
         val vis = s.devices.filter { mode.matches(it) && (q.isEmpty() || matchesQuery(it, q)) }
         radar.searchQuery = q

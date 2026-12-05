@@ -5,20 +5,22 @@ It **only listens**. It reads Wi-Fi beacons and Bluetooth LE advertisements that
 broadcast. It never connects to, jams, deauths or transmits to anything.
 
 ## What's new in v3.1: a trip report when you stop
-- **Press STOP and you get a plain-words report of the trip.** How long and how far (by GPS), how many devices were
-  heard and of what kind, how many were new to AirScope and how many it had seen on earlier days (random addresses
-  are counted but honestly marked as "can't tell"), what came back after a gap, whether anything followed you (and
-  when a whole busload of devices moved with you at once, it says so and does not call that following), trackers
-  heard, security findings (attack tools, possible evil twins, new gear at a marked place, pairing spam), the networks
-  around you by grade with a note on open ones, the mapped cameras you were alerted to with time and distance, and
-  the marked places you spent time at.
-- **Where it shows:** as a card in the app when you press STOP there; as one silent notification when the scan was
-  stopped from the notification or by closing the app, so the trip isn't lost. MORE → "Trip report so far…" shows
-  it while scanning; "Last trip report…" afterwards. Share sends it as text to any app; Save puts a .txt in
-  Downloads/AirScope.
+- **Press STOP and you get a plain-words report of the trip.** How long and how far (by GPS); how many devices were
+  heard and of what kind; how many were first heard today and how many AirScope knew from earlier days (random
+  addresses and devices heard too briefly are counted but honestly marked as "can't tell"); what came back after a
+  gap; whether anything followed you (showed up again wherever you went) and which tracker rode along with you and
+  for how far; when a whole busload of devices moved with you at once it says so and does not call that following;
+  security findings (attack tools, possible evil twins, new gear at a marked place, pairing spam); the Wi-Fi access
+  points around you by grade with a note on open and weak ones; the mapped-camera alerts you got, with time and
+  distance (alerts are for cameras ahead or nearby: it says so rather than claiming you passed them); and the marked
+  places you spent time at. With no GPS fix it says "unknown" for distance, following and cameras instead of "nothing".
+- **Where it shows:** as a card in the app whenever a scan ends while the app is on screen (STOP, or the
+  notification's Stop); as one silent notification when the scan was stopped with the app out of sight, so the trip
+  isn't lost. MORE → "Trip report so far…" shows it while scanning; "Last trip report…" afterwards. Share sends it as
+  text to any app; Save puts a .txt in Downloads/AirScope.
 - **Nothing new is collected:** the report is built from what the app already kept for the session. Distance is
-  counted along the GPS track in steps larger than the fix's own error, so standing still adds nothing; with no fix
-  the report says "unknown" rather than guessing.
+  counted along the GPS track in steps larger than the fix's own error, so standing still adds nothing, and only
+  fixes from this session count (driving done with the scan off is never added).
 
 ## What's new in v3.0: the map does far less work while you stand still
 - **The street layer is drawn once, then reused until you move.** Until now the map rebuilt every road, building,

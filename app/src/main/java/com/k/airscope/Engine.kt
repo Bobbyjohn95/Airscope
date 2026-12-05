@@ -83,21 +83,27 @@ object Engine {
     private var lastTickAt = 0L
     private var odoNanos = 0L
 
+    /** Engine thread: forget this session's trip so far (a fix from before the session must not count as its start). */
+    private fun resetTrip() { odometer.reset(); tripPlaceMs.clear(); tripCameras.clear(); lastTickAt = 0L; odoNanos = geo.fixNanos }
+
     private fun tripInput(now: Long, live: Boolean): Trip.Input {
         val start = store.sessionStart
-        val rows = store.devices.values.asSequence()
-            .filter { it.lastSeen >= start && it.readings > 0 }
+        val heard = store.devices.values.filter { it.lastSeen >= start && it.readings > 0 }
+        val rows = heard.asSequence()
             .map { d ->
                 Trip.Row(
                     d.displayName(), d.kind, d.category, d.sightings.coerceAtLeast(1), d.score, d.secTags, d.followM,
-                    daysSeen = if (HistoryDb.shouldTrack(d)) d.daysSeen.coerceAtLeast(1) else 0,
+                    // history.touch runs once a minute, so a fixed address heard only briefly was never checked (-1)
+                    daysSeen = if (!HistoryDb.shouldTrack(d)) 0 else if (d.daysSeen == 0) -1 else d.daysSeen,
                     grade = if (d.kind == Kind.WIFI) WifiSecurity.grade(d.security, d.wps).first else null,
-                    placeNote = d.placeNote, bleTracker = d.bleType in Classifier.TRACKERS,
+                    placeNote = d.placeNote, bleTracker = d.bleType in Classifier.TRACKERS, spreadM = d.sightSpreadM,
+                    yours = d.trusted || d.priority < 0, fixedGear = Heuristics.fixedGear(d),
                 )
             }
             .take(2000).toList()
         val places = tripPlaceMs.map { Trip.Stop(it.key, (it.value / 60_000L).toInt()) }.filter { it.minutes >= 1 }
-        return Trip.Input(start, now, odometer.distanceOrNull, rows, secLog.snapshot, ArrayList(tripCameras), places, live)
+        return Trip.Input(start, now, odometer.distanceOrNull, rows, secLog.snapshot, ArrayList(tripCameras), places, live,
+            cameraAlerts = alprOn, heard = heard.size)
     }
 
     /** Engine thread: the report for the session so far (while scanning) or the finished one. */
@@ -219,7 +225,7 @@ object Engine {
         running = true
         store.sessionStart = System.currentTimeMillis()
         store.log("SYS", "New scan session")
-        odometer.reset(); tripPlaceMs.clear(); tripCameras.clear(); lastTickAt = 0L
+        resetTrip()
         scanner = SignalScanner(app, handler).also { it.start() }
         syncLan()
         geo.alprEnabled = alprOn
@@ -336,6 +342,7 @@ object Engine {
 
     fun clear() = post {
         store.clear()
+        resetTrip()
         publish()
     }
 

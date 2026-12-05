@@ -13,13 +13,24 @@ object Trip {
     /** One device heard this session (a copy; the live Device stays on the engine thread). */
     class Row(
         val title: String, val kind: Kind, val category: Category, val sightings: Int, val score: Int,
-        val secTags: List<String>, val followM: Double,
-        /** Days this device has ever been seen (1 = first time ever); 0 = random address, so it can't be told apart across days. */
+        val secTags: List<String>,
+        /** Metres it stayed close while you covered ground, in the current continuous stretch (resets after a 45 s gap). */
+        val followM: Double,
+        /**
+         * Days this device has ever been seen, counting today: 1 = first seen today, 2+ = known from earlier days,
+         * 0 = random address (can't be told apart across days), -1 = fixed address but heard too briefly to be checked.
+         */
         val daysSeen: Int,
         /** Wi-Fi security grade A..F, null for anything that is not a network. */
         val grade: Char?,
         val placeNote: String = "",
         val bleTracker: Boolean = false,
+        /** Farthest apart two of its sightings began (m). */
+        val spreadM: Double = 0.0,
+        /** Marked as yours (trusted) or ignored: never "moved with you". */
+        val yours: Boolean = false,
+        /** Gear that stays put (networks, cameras/IoT, beacons): never counted as moving with you. */
+        val fixedGear: Boolean = false,
     )
 
     class Camera(val title: String, val time: Long, val distM: Double)
@@ -29,11 +40,15 @@ object Trip {
 
     class Input(
         val start: Long, val end: Long,
-        /** Metres covered by the GPS track; null when there was no usable fix. */
+        /** Metres covered by the GPS track; null when there was no usable fix (so nothing about movement is known). */
         val distanceM: Double?,
         val rows: List<Row>, val events: List<SecurityEvent>, val cameras: List<Camera>, val places: List<Stop>,
         /** True while the scan is still running ("so far"). */
         val live: Boolean = false,
+        /** Mapped-camera alerts were on for this trip. */
+        val cameraAlerts: Boolean = true,
+        /** How many devices were heard in all (the rows may be a capped list). */
+        val heard: Int = rows.size,
     )
 
     class Report(val start: Long, val end: Long, val headline: String, val text: String, val live: Boolean) {
@@ -41,7 +56,7 @@ object Trip {
     }
 
     /** Scan session long enough, or with something heard, to be worth a report at all. */
-    fun worthIt(i: Input): Boolean = i.rows.isNotEmpty() || i.end - i.start >= 60_000L
+    fun worthIt(i: Input): Boolean = i.heard > 0 || i.end - i.start >= 60_000L
 
     private fun plural(n: Int, one: String, many: String = one + "s") = "$n " + if (n == 1) one else many
 
@@ -55,17 +70,32 @@ object Trip {
         }
     }
 
+    /** Devices the app flagged as following you (3+ appearances far apart, no crowd). */
+    private fun followed(i: Input) = i.rows.filter { "following" in it.secTags }.sortedByDescending { it.spreadM }
+    /** Trackers that rode along for a stretch (the app alerts on these at 400 m). */
+    private fun ridingTrackers(i: Input) = i.rows.filter { it.bleTracker && !it.yours && it.followM > 400 }.sortedByDescending { it.followM }
+    /** Other people's mobile devices that moved with you a long way (passengers, a bus, your own unmarked gear). */
+    private fun withYou(i: Input) = i.rows.filter { it.kind == Kind.BLE && !it.yours && !it.fixedGear && !it.bleTracker && "following" !in it.secTags && it.followM > 2000 }
+    private fun securityCount(i: Input): Int =
+        i.rows.count { "attack-tool" in it.secTags || "evil-twin" in it.secTags || isNewHere(it) } + i.events.count { it.time >= i.start }
+    private fun isNewHere(r: Row) = "new-here" in r.secTags || r.placeNote.startsWith("Never seen")
+
     /** The one line a notification shows. */
     fun headline(i: Input): String {
         val parts = ArrayList<String>()
         parts += duration(i.end - i.start)
         i.distanceM?.let { if (it >= 100) parts += fmtDistUnit(it) }
-        parts += plural(i.rows.size, "device")
-        val followed = i.rows.filter { "following" in it.secTags }
-        if (followed.isNotEmpty()) parts += "${followed.size} followed you" else parts += "nothing followed you"
-        if (i.cameras.isNotEmpty()) parts += plural(i.cameras.size, "camera") + " passed"
-        val threats = i.rows.count { "attack-tool" in it.secTags || "evil-twin" in it.secTags }
-        if (threats > 0) parts += plural(threats, "security finding")
+        parts += plural(i.heard, "device")
+        val f = followed(i).size; val tr = ridingTrackers(i).size
+        parts += when {
+            f > 0 -> "$f followed you"
+            tr > 0 -> plural(tr, "tracker") + " moved with you"
+            i.distanceM == null -> "following unknown (no GPS)"
+            else -> "nothing followed you"
+        }
+        if (i.cameras.isNotEmpty()) parts += plural(i.cameras.size, "camera alert")
+        val sec = securityCount(i)
+        if (sec > 0) parts += plural(sec, "security finding")
         return parts.joinToString(" · ")
     }
 
@@ -76,9 +106,10 @@ object Trip {
         val tf = SimpleDateFormat("HH:mm", Locale.US)
         appendLine((if (i.live) "Trip so far · " else "Trip · ") + day.format(Date(i.start)) + ", " + tf.format(Date(i.start)) + "–" + tf.format(Date(i.end)) +
             " (" + duration(i.end - i.start) + ")")
+        val noGps = i.distanceM == null
         appendLine(when {
-            i.distanceM == null -> "Distance: unknown (no GPS fix during this trip)"
-            i.distanceM < 100 -> "Distance: you stayed put (under 100 m)"
+            noGps -> "Distance: unknown (no precise GPS fix during this trip)"
+            i.distanceM!! < 100 -> "Distance: you stayed put (under 100 m)"
             else -> "Distance: about " + fmtDistUnit(i.distanceM) + " by GPS"
         })
         if (i.places.isNotEmpty()) appendLine("Places: " + i.places.sortedByDescending { it.minutes }.joinToString(", ") { "${it.name} ${it.minutes} min" })
@@ -86,17 +117,22 @@ object Trip {
         // Devices
         appendLine()
         val rows = i.rows
-        if (rows.isEmpty()) {
+        if (i.heard == 0) {
             appendLine("Devices: none heard.")
         } else {
             val byCat = rows.groupingBy { it.category }.eachCount()
-            appendLine("Devices: ${rows.size} heard · " + Category.values().filter { (byCat[it] ?: 0) > 0 }
+            appendLine("Devices: ${i.heard} heard · " + Category.values().filter { (byCat[it] ?: 0) > 0 }
                 .joinToString(", ") { "${byCat[it]} ${it.label.lowercase(Locale.US)}" })
-            val tracked = rows.count { it.daysSeen > 0 }
-            val firstEver = rows.count { it.daysSeen == 1 }
+            val today = rows.count { it.daysSeen == 1 }
             val known = rows.count { it.daysSeen >= 2 }
-            if (tracked > 0) appendLine("  $firstEver never seen before, $known seen on earlier days" +
-                (if (rows.size > tracked) "; ${rows.size - tracked} use random addresses, so AirScope can't tell if it knew them" else ""))
+            val random = rows.count { it.daysSeen == 0 }
+            val brief = rows.count { it.daysSeen < 0 }
+            if (today + known > 0) {
+                val cant = ArrayList<String>()
+                if (random > 0) cant += "$random use random addresses"
+                if (brief > 0) cant += "$brief were heard too briefly to check"
+                appendLine("  $today first heard today, $known known from earlier days" + (if (cant.isNotEmpty()) "; " + cant.joinToString(", ") + ", so AirScope can't tell about those" else ""))
+            }
             val back = rows.filter { it.sightings >= 2 }.sortedByDescending { it.sightings }
             if (back.isNotEmpty()) appendLine("  Came back after a 3+ min gap: " + back.take(4).joinToString(", ") { "${it.title.take(28)} (${it.sightings}×)" } +
                 (if (back.size > 4) " and ${back.size - 4} more" else ""))
@@ -104,31 +140,37 @@ object Trip {
 
         // Followed you
         appendLine()
-        val followed = rows.filter { "following" in it.secTags }.sortedByDescending { it.followM }
-        val withYou = rows.filter { it.followM >= 2000 && "following" !in it.secTags }
+        val followed = followed(i)
+        val riding = ridingTrackers(i)
+        val withYou = withYou(i)
         when {
+            noGps -> appendLine("Followed you: unknown. Without a GPS fix AirScope can't tell what moved with you.")
             followed.isNotEmpty() -> {
                 appendLine("Followed you: " + plural(followed.size, "device"))
-                for (r in followed.take(5)) appendLine("  • ${r.title.take(32)} · ${r.category.short} · with you for ${fmtDistUnit(r.followM)} · score ${r.score}")
-                appendLine("  A device that stays close while you cover ground. Could be a passenger's, your own, or hidden: mark yours as trusted.")
+                for (r in followed.take(5)) appendLine("  • ${r.title.take(32)} · ${r.category.short} · appeared ${r.sightings}× up to ${fmtDistUnit(r.spreadM)} apart · score ${r.score}")
+                appendLine("  Showed up again wherever you went. Could be a passenger's, your own, or hidden: mark yours as trusted.")
             }
+            riding.isNotEmpty() -> appendLine("Followed you: no device showed up again across places, but see the tracker line below.")
             withYou.size >= 5 -> appendLine("Followed you: nothing flagged. ${withYou.size} devices moved with you at once (a bus, train or group), which is not following.")
-            withYou.isNotEmpty() -> appendLine("Followed you: nothing flagged. ${plural(withYou.size, "device")} moved with you, not enough on its own to call it following.")
+            withYou.isNotEmpty() -> appendLine("Followed you: nothing flagged. ${plural(withYou.size, "device")} moved with you (" + withYou.take(3).joinToString(", ") { it.title.take(24) } + "): a passenger's or your own, not enough on its own to call it following.")
             else -> appendLine("Followed you: nothing.")
         }
         val trackers = rows.filter { it.bleTracker }
-        if (trackers.isNotEmpty()) appendLine("  Trackers heard: ${trackers.size} (" + trackers.take(4).joinToString(", ") { it.title.take(24) } + ")" +
-            if (trackers.none { "following" in it.secTags }) "; none stayed with you." else ".")
+        if (trackers.isNotEmpty()) {
+            appendLine("  Trackers heard: ${trackers.size} (" + trackers.take(4).joinToString(", ") { it.title.take(24) } + (if (trackers.size > 4) ", …" else "") + ")")
+            for (r in riding.take(4)) appendLine("  • ${r.title.take(32)} moved with you for ${fmtDistUnit(r.followM)}" + (if (r.yours) "" else " · score ${r.score}: if it isn't yours, look for it"))
+            if (riding.isEmpty() && !noGps && trackers.none { "following" in it.secTags }) appendLine("  None of them moved with you for more than 400 m.")
+        }
 
         // Security
         appendLine()
         val attack = rows.filter { "attack-tool" in it.secTags }
         val twins = rows.filter { "evil-twin" in it.secTags }
-        val newHere = rows.filter { "new-here" in it.secTags || it.placeNote.isNotBlank() }
+        val newHere = rows.filter { isNewHere(it) }
         val events = i.events.filter { it.time >= i.start }
         if (attack.isEmpty() && twins.isEmpty() && newHere.isEmpty() && events.isEmpty()) appendLine("Security: nothing to report.")
         else {
-            appendLine("Security:")
+            appendLine("Security: " + plural(attack.size + twins.size + newHere.size + events.size, "finding"))
             for (r in attack) appendLine("  • Attack / audit tool: ${r.title.take(40)} (score ${r.score})")
             for (r in twins) appendLine("  • Possible evil twin: ${r.title.take(40)} (score ${r.score})")
             for (r in newHere) appendLine("  • New at a marked place: ${r.title.take(40)}" + (if (r.placeNote.isNotBlank()) " · ${r.placeNote}" else ""))
@@ -140,24 +182,27 @@ object Trip {
             } + if (n > 1) " ×$n" else "")
         }
 
-        // Networks
+        // Networks (access points: a mesh or dual-band network shows up more than once)
         val nets = rows.filter { it.grade != null }
         if (nets.isNotEmpty()) {
             appendLine()
             val byGrade = nets.groupingBy { it.grade!! }.eachCount().toSortedMap()
-            appendLine("Networks: ${nets.size} · grades " + byGrade.entries.joinToString(", ") { "${it.key} ${it.value}" })
+            appendLine("Wi-Fi access points: ${nets.size} · grades " + byGrade.entries.joinToString(", ") { "${it.key} ${it.value}" })
             val open = nets.count { it.grade == 'F' }
             val weak = nets.count { it.grade == 'D' }
-            if (open + weak > 0) appendLine("  $open open, $weak outdated (WEP): don't send anything private over those.")
+            if (open + weak > 0) appendLine("  $open open, $weak weak (WEP, old WPA, or WPS on): don't send anything private over those.")
         }
 
         // Cameras
         appendLine()
-        if (i.cameras.isEmpty()) appendLine("Cameras passed: none alerted" + (if (i.distanceM == null) " (no GPS, so mapped cameras could not be checked)" else "") + ".")
-        else {
-            appendLine("Cameras passed: ${i.cameras.size}")
-            for (c in i.cameras.take(8)) appendLine("  • ${tf.format(Date(c.time))} ${c.title} · ${fmtDistUnit(c.distM)}")
-            if (i.cameras.size > 8) appendLine("  …and ${i.cameras.size - 8} more")
+        when {
+            !i.cameraAlerts -> appendLine("Mapped cameras: alerts were off for this trip (MORE → Mapped ALPR alerts).")
+            i.cameras.isEmpty() -> appendLine("Mapped cameras: no alert" + (if (noGps) " (no GPS fix, so the map could not be checked)" else " within range of your track") + ".")
+            else -> {
+                appendLine("Mapped cameras alerted: ${i.cameras.size} (ahead or nearby at the time; you may have turned off before reaching one)")
+                for (c in i.cameras.take(8)) appendLine("  • ${tf.format(Date(c.time))} ${c.title} · ${fmtDistUnit(c.distM)}")
+                if (i.cameras.size > 8) appendLine("  …and ${i.cameras.size - 8} more")
+            }
         }
 
         appendLine()
