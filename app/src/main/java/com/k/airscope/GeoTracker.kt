@@ -357,11 +357,15 @@ class GeoTracker {
         status = "downloading ALPR map data…"
         val h = handler ?: return
         Thread {
-            val res = try { Result.success(download(AlprLogic.overpassQuery(la, lo))) } catch (e: Exception) { Result.failure(e) }
+            // Parse off the engine thread, inside the try: a bad body is a failed download, never a crash.
+            val res = try {
+                val json = download(AlprLogic.overpassQuery(la, lo))
+                Result.success(json to AlprLogic.parse(json))
+            } catch (e: Exception) { Result.failure(e) }
             h.post {
                 alprFetching = false
-                res.onSuccess { json ->
-                    alprs = AlprLogic.parse(json)
+                res.onSuccess { (json, parsed) ->
+                    alprs = parsed
                     alprLat = la; alprLon = lo; alprAt = System.currentTimeMillis()
                     status = "${alprs.size} mapped within 8 km"
                     saveCache("alpr_cache.txt", la, lo, json)
@@ -427,6 +431,7 @@ class GeoTracker {
                 val body = c.inputStream.bufferedReader().use { it.readText() }
                 // Overpass reports timeouts / overload as HTTP 200 with a "remark" and partial data: not a success.
                 if (OVERPASS_ERROR.containsMatchIn(body)) throw IllegalStateException("Overpass busy")
+                AlprLogic.notJsonReason(body)?.let { throw IllegalStateException(it) } // try the next server
                 return body
             } catch (e: Exception) {
                 last = e

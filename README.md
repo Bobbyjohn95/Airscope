@@ -16,6 +16,11 @@ broadcast. It never connects to, jams, deauths or transmits to anything.
   layer and the UI-thread time per frame for a drawn vs a reused layer. On the emulator test, 88% of frames reused it.
 - **Honest limit:** while driving in DRIVE or heading-up view the map turns with you every frame, so nothing is reused
   there; the saving is for standing, sitting and walking with the map north-up.
+- **Crash fixed: a camera-server answer that wasn't data no longer takes the app down.** When an overloaded Overpass
+  server (or something in between) answered "200 OK" with an HTML page instead of the camera list, the app crashed
+  while reading it and kept crashing on every retry (seen three times in one emulator run). Such an answer now counts
+  as a failed download: the backup server is tried, and if that fails too the map says "ALPR data unavailable" or
+  keeps the cached cameras, as it always did for a plain network error.
 
 ## What's new in v2.9.9: the network test checks the backup camera server too
 - **MORE → Diagnostics → Test network no longer says "ALPR data: FAILED" when only the main camera server is down.**

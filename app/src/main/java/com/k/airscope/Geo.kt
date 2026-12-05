@@ -207,6 +207,18 @@ object AlprLogic {
             ");out body;"
     }
 
+    /**
+     * An Overpass answer must be a JSON object. A proxy or an overloaded server can answer HTTP 200 with an HTML
+     * page ("<!DOCTYPE html>…", "<html>…") or plain text; that is a failed download, not data, and must never reach
+     * the parser (which throws on it). Returns null when the body is fine, otherwise a short reason for the log.
+     */
+    fun notJsonReason(body: String): String? {
+        val t = body.trimStart()
+        if (t.startsWith("{")) return null
+        val head = t.take(40).replace('\n', ' ')
+        return if (t.isEmpty()) "empty answer" else "not JSON (starts with \"$head\")"
+    }
+
     fun parse(json: String): List<Alpr> {
         val root = MiniJson.parse(json) as? Map<*, *> ?: return emptyList()
         val els = root["elements"] as? List<*> ?: return emptyList()

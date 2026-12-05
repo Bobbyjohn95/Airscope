@@ -248,6 +248,15 @@ fun main() {
         check("probe: single-server failure reads exactly as before", !d.first && d.second == "FAILED after 300 ms: HTTP 403", d)
         check("probe host strips scheme and path", AlprLogic.Probe("https://tiles.openfreemap.org/planet/latest/14/1/2.pbf", 1, 1, null).host == "tiles.openfreemap.org")
     }
+    run {
+        // A proxy / overloaded server can answer HTTP 200 with HTML; the parser throws on it, so the download must reject it first
+        check("overpass body: JSON object is accepted", AlprLogic.notJsonReason("{\"elements\":[]}") == null)
+        check("overpass body: leading whitespace is fine", AlprLogic.notJsonReason("\n  {\"elements\":[]}") == null)
+        val html = AlprLogic.notJsonReason("<!DOCTYPE html>\n<html><head><title>502 Bad Gateway</title></head></html>")
+        check("overpass body: HTML is rejected with a reason", html != null && html.startsWith("not JSON (starts with \"<!DOCTYPE html> <html>"), html)
+        check("overpass body: empty is rejected", AlprLogic.notJsonReason("  ") == "empty answer")
+        check("overpass body: the parser really throws on HTML (why the guard exists)", runCatching { AlprLogic.parse("<html>") }.isFailure)
+    }
     check("angleDiff wraps", Geo.angleDiff(350.0, 10.0) == 20.0)
     check("ALPR view title", Snapshot.alprView(hits[0], t0).title == "Flock Safety ALPR (mapped)")
 
