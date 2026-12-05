@@ -445,9 +445,29 @@ sleep 2
 shot 13-after-screen-off
 if adb shell dumpsys activity services "$PKG" | grep -q "ScanService"; then note "  scan service still running ✓"; else note "FAIL: scan service died with the screen off"; FAIL=1; fi
 
+# The STOP button must really stop the scan: a cached tap position can be a line off when the status text above
+# the buttons wrapped differently (then the tap lands on a label and the scan keeps running). Tap, check that the
+# scan service went away, and try the rows just below / above the remembered spot before giving up.
+stop_scan() {
+  local xy dy
+  tap "STOP" || true
+  sleep 3
+  if ! adb shell dumpsys activity services "$PKG" | grep -q "ScanService"; then return 0; fi
+  xy=$(grep -P "^STOP\t" "$OUT/ui-cache.tsv" 2>/dev/null | head -1 | cut -f2)
+  [ -n "$xy" ] || return 1
+  set -- $xy
+  for dy in 45 90 -45 135; do
+    note "  (scan still running after tapping STOP: trying $dy px further down)"
+    adb shell input tap "$1" $(( $2 + dy ))
+    sleep 3
+    adb shell dumpsys activity services "$PKG" | grep -q "ScanService" || return 0
+  done
+  return 1
+}
+
 note "-- stop scanning: the trip report card must open by itself (v3.1)"
-tap "STOP"
-sleep 4
+if stop_scan; then note "  scan stopped ✓"; else note "WARN: STOP could not be pressed (scan still running)"; fi
+sleep 2
 shot 14-stopped
 screen_text > "$OUT/14-trip-report.txt"
 if grep -q "^Trip ·" "$OUT/14-trip-report.txt"; then
