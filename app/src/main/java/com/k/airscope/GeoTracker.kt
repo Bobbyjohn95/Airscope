@@ -301,9 +301,9 @@ class GeoTracker {
                 now - ch.fetchedAt < 14L * 24 * 3_600_000
         }
         if (covered) return
+        val h = handler ?: return
         mapFetching = true
         mapStatus = if (fast) "loading roads ahead…" else "downloading street map…"
-        val h = handler ?: return
         Thread {
             val res = try {
                 val json = download(if (fast) MapData.fastQuery(tLat, tLon) else MapData.query(tLat, tLon))
@@ -353,9 +353,9 @@ class GeoTracker {
         val moved = alprLat?.let { Geo.distanceM(it, alprLon!!, la, lo) } ?: Double.MAX_VALUE
         val stale = now - alprAt > 6 * 3_600_000L
         if (alprFetching || now - alprFailAt < 120_000 || (moved < AlprLogic.REFETCH_MOVE_M && !stale)) return
+        val h = handler ?: return
         alprFetching = true
         status = "downloading ALPR map data…"
-        val h = handler ?: return
         Thread {
             // Parse off the engine thread, inside the try: a bad body is a failed download, never a crash.
             val res = try {
@@ -370,10 +370,15 @@ class GeoTracker {
                     status = "${alprs.size} mapped within 8 km"
                     saveCache("alpr_cache.txt", la, lo, json)
                     Engine.store.log("SYS", "Mapped ALPR data: ${alprs.size} within 8 km")
-                }.onFailure {
+                }.onFailure { e ->
                     alprFailAt = System.currentTimeMillis()
                     status = if (alprs.isEmpty()) "ALPR data unavailable" else "${alprs.size} mapped (cached)"
-                    warn = "Couldn't download map data (no internet, or GrapheneOS Network permission off)"
+                    val reason = e.message ?: e.javaClass.simpleName
+                    // A server that answered, but not with data, is not a connectivity problem: say what came back
+                    warn = if (reason.startsWith("not JSON") || reason.startsWith("empty answer") || reason.startsWith("Overpass busy"))
+                        "Camera map servers answered without data ($reason); will retry"
+                    else "Couldn't download map data (no internet, or GrapheneOS Network permission off)"
+                    Engine.store.log("SYS", "ALPR map download failed: $reason")
                 }
             }
         }.apply { isDaemon = true }.start()
