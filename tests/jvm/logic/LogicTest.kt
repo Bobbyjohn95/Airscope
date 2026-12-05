@@ -1224,7 +1224,7 @@ fun main() {
         val txt = rep.text
         check("trip: header with duration and distance", txt.contains("(51 min)") && txt.contains("Distance: about 3.4 km by GPS"), txt.lines().take(2))
         check("trip: places line", txt.contains("Places: Home 20 min"))
-        check("trip: device counts by category", txt.contains("Devices: 12 heard") && txt.contains("4 networks & other") && txt.contains("2 trackers"), txt)
+        check("trip: device counts by category", txt.contains("Devices: 12 heard") && txt.contains("networks & other 4") && txt.contains("trackers 2"), txt)
         check("trip: today / known / can't tell, honestly", txt.contains("3 first heard today, 4 known from earlier days; 4 use random addresses, 1 were heard too briefly to check, so AirScope can't tell"), txt)
         check("trip: came back", txt.contains("Came back after a 3+ min gap: AirTag (3×), Ring Doorbell (3×)"), txt)
         check("trip: followed you = appeared across places, not the current stretch", txt.contains("Followed you: 1 device") && txt.contains("AirTag · TRACK · appeared 3× up to 2.1 km apart · score 55") && !txt.contains("with you for 0 m"), txt)
@@ -1232,7 +1232,7 @@ fun main() {
         check("trip: your own gear is not 'moved with you'", !txt.contains("Pixel Watch"), txt)
         check("trip: security section counts and lists, 'Usual here' gear is not new", txt.contains("Security: 4 findings") && txt.contains("Attack / audit tool: ESP32 Marauder (score 60)") &&
             txt.contains("New at a marked place: Ring Doorbell · Never seen at Home before") && !txt.contains("Hue Bridge") && txt.contains("Bluetooth pairing spam ×2"), txt)
-        check("trip: access points by grade, weak is not only WEP", txt.contains("Wi-Fi access points: 4 · grades A 1, D 1, F 2") && txt.contains("2 open, 1 weak (WEP, old WPA, or WPS on)"), txt)
+        check("trip: access points by grade, weak is not only WEP", txt.contains("Wi-Fi access points: 4 · grades A 1, D 1, F 2") && txt.contains("2 open, 1 weak (WEP, old WPA, or WPS on): don't"), txt)
         check("trip: camera alerts with time and distance, not 'passed'", txt.contains("Mapped cameras alerted: 2 (ahead or nearby") && txt.contains("Flock Safety ALPR · 102 m") && txt.contains("· 1.2 km") && !txt.contains("passed"), txt)
         check("trip: headline", rep.headline == "51 min · 3.4 km · 12 devices · 1 followed you · 2 camera alerts · 4 security findings", rep.headline)
         check("trip: minutes", rep.minutes == 51 && !rep.live)
@@ -1254,6 +1254,8 @@ fun main() {
         check("trip: live report says so far", bus.live && bus.text.startsWith("Trip so far · ") && !bus.text.contains("earlier days"))
         val two = Trip.build(Trip.Input(t, t + 30 * 60_000, 9000.0, crowd.take(2) + row("Nest Cam", Category.CAMERA_IOT, follow = 9000.0, fixed = true), emptyList(), emptyList(), emptyList()))
         check("trip: a couple of passengers are named; fixed gear never 'moves with you'", two.text.contains("2 devices moved with you (Phone 1, Phone 2): a passenger's or your own") && !two.text.contains("Nest Cam"), two.text)
+        val oneOpen = Trip.build(Trip.Input(t, t + 3 * 60_000, 800.0, listOf(row("xfinitywifi", Category.NETWORK, Kind.WIFI, days = 1, grade = 'F', fixed = true)), emptyList(), emptyList(), emptyList()))
+        check("trip: one open network reads without a '0 weak'", oneOpen.text.contains("  1 open: don't send") && oneOpen.text.contains("networks & other 1"), oneOpen.text)
         check("trip: heard count survives a capped row list", Trip.headline(Trip.Input(t, t + 60_000, null, crowd, emptyList(), emptyList(), emptyList(), heard = 2500)).contains("2500 devices"))
         check("trip: worth it = something heard or a minute", !Trip.worthIt(Trip.Input(t, t + 30_000, null, emptyList(), emptyList(), emptyList(), emptyList())) &&
             Trip.worthIt(Trip.Input(t, t + 61_000, null, emptyList(), emptyList(), emptyList(), emptyList())) && Trip.worthIt(Trip.Input(t, t + 1000, null, crowd, emptyList(), emptyList(), emptyList())))

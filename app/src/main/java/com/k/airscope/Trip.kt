@@ -122,7 +122,7 @@ object Trip {
         } else {
             val byCat = rows.groupingBy { it.category }.eachCount()
             appendLine("Devices: ${i.heard} heard · " + Category.values().filter { (byCat[it] ?: 0) > 0 }
-                .joinToString(", ") { "${byCat[it]} ${it.label.lowercase(Locale.US)}" })
+                .joinToString(", ") { "${it.label.lowercase(Locale.US)} ${byCat[it]}" })
             val today = rows.count { it.daysSeen == 1 }
             val known = rows.count { it.daysSeen >= 2 }
             val random = rows.count { it.daysSeen == 0 }
@@ -190,7 +190,8 @@ object Trip {
             appendLine("Wi-Fi access points: ${nets.size} · grades " + byGrade.entries.joinToString(", ") { "${it.key} ${it.value}" })
             val open = nets.count { it.grade == 'F' }
             val weak = nets.count { it.grade == 'D' }
-            if (open + weak > 0) appendLine("  $open open, $weak weak (WEP, old WPA, or WPS on): don't send anything private over those.")
+            val bad = listOfNotNull(if (open > 0) "$open open" else null, if (weak > 0) "$weak weak (WEP, old WPA, or WPS on)" else null)
+            if (bad.isNotEmpty()) appendLine("  " + bad.joinToString(", ") + ": don't send anything private over those.")
         }
 
         // Cameras
