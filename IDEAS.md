@@ -28,7 +28,10 @@ the project log (and `docs/coworker-history.md` for the old ones), not here.
   security report export already has the pieces).
 - **Why:** today the app is something you look at; a report makes it something that works for you while you don't.
 - **Risk:** low (reads existing stores; nothing new is collected). Must stay honest: counts and "unknown", no guesses.
-- **Size:** ~300 lines + tests, two runs.
+- **Size:** ~300 lines + tests, two runs. *Status: built on branch `trip-report` (2026-12-05): Trip.kt report builder +
+  Odometer, card after STOP / silent notification when stopped out of sight, MORE → Trip report so far / Last trip
+  report, Share + Save; 28 logic checks; reviewed by opus (10 wording/state defects fixed). Waiting on a green
+  emulator run with the card visible in 14-stopped.png, then merge.*
 
 ### 3. v3.2 — New things in the air (passive, framework APIs only)
 - **Drone Remote ID:** ASTM F3411 / ASD-STAN broadcast Remote ID rides on Wi-Fi beacons (vendor IE, NAN) and BLE
