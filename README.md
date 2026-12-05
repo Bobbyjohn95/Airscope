@@ -4,18 +4,20 @@ A personal signal-observation app for the Pixel 8 Pro (Android 10+, GrapheneOS-f
 It **only listens**. It reads Wi-Fi beacons and Bluetooth LE advertisements that devices already
 broadcast. It never connects to, jams, deauths or transmits to anything.
 
-## What's new in v3.0: the map stops burning battery while you stand still
+## What's new in v3.0: the map does far less work while you stand still
 - **The street layer is drawn once, then reused until you move.** Until now the map rebuilt every road, building,
-  park and street name about twenty times a second even when the phone was lying on a desk; that is where a good
-  part of the heat and battery drain came from, and why the screen could freeze for a moment when a dialog opened over
-  a busy map. Now, as soon as the camera has stayed still for a couple of frames, the whole street layer is recorded
-  once and every following frame just replays it on the graphics chip; only you, the devices and the overlays are
-  redrawn. The moment you pan, zoom, tilt, drive, or new tiles arrive, it goes back to drawing live, exactly as before.
-  Same picture (same renderer, same colours, same lines), no new memory of note.
-- **You can see it working:** MORE → Diagnostics now has a "Drawing:" line with the share of frames that reused the
-  layer and the UI-thread time per frame for a drawn vs a reused layer. On the emulator test, 88% of frames reused it.
-- **Honest limit:** while driving in DRIVE or heading-up view the map turns with you every frame, so nothing is reused
-  there; the saving is for standing, sitting and walking with the map north-up.
+  park and street name about twenty times a second even when the phone was lying on a desk: that is work on the
+  main thread (heat, battery) and the reason the screen could freeze for a moment when a dialog opened over a busy
+  map. Now, as soon as the camera has stayed still for a couple of frames, the whole street layer is recorded once
+  and every following frame just replays that recording on the graphics chip; only you, the devices and the overlays
+  are redrawn. The moment you pan, zoom, tilt, drive, or new tiles arrive, it goes back to drawing live, exactly as
+  before. Same picture (same renderer, same colours, same lines), no extra memory of note.
+- **Measured on the emulator test:** 90% of 14,071 frames reused the recording; building the street layer cost the
+  main thread 2.1 ms per frame, a reused frame 0.0 ms. The graphics chip still paints the layer each frame, so this is
+  not "free", but the main thread (where touches, dialogs and the device list live) gets that time back.
+- **See it yourself:** MORE → Diagnostics has a "Drawing:" line with those numbers for your own phone.
+- **Honest limit:** in DRIVE or heading-up view the map turns with you every frame, so nothing is reused there; the
+  saving is for standing, sitting and walking with the map north-up.
 - **Crash fixed: a camera-server answer that wasn't data no longer takes the app down.** When an overloaded Overpass
   server (or something in between) answered "200 OK" with an HTML page instead of the camera list, the app crashed
   while reading it and kept crashing on every retry (seen three times in one emulator run). Such an answer now counts
