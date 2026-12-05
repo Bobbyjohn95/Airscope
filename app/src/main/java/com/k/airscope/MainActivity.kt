@@ -691,6 +691,9 @@ class MainActivity : Activity() {
         if (fr > 0) append("Drawing: ").append(radar.streetReused * 100 / fr).append("% of ").append(fr)
             .append(" frames reused the drawn street layer (").append(radar.streetDirect).append(" drawn while moving, ")
             .append(radar.streetRendered).append(" recordings, last ").append(radar.streetLastRenderMs).append(" ms)\n")
+        if (radar.streetDirect > 0 && radar.streetReused > 0) append("Street layer on the UI thread: ")
+            .append(fmt1(radar.streetDirectUs / 1000.0 / radar.streetDirect)).append(" ms per frame drawn vs ")
+            .append(fmt1(radar.streetReusedUs / 1000.0 / radar.streetReused)).append(" ms per frame reused\n")
 
         append("\n== Mapped ALPR cameras ==\n").append(s.alprStatus.ifEmpty { if (Engine.alprOn) "not loaded yet" else "off" }).append('\n')
 

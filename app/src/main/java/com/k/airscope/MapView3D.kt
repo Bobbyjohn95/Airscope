@@ -304,6 +304,9 @@ class MapView3D(ctx: Context) : View(ctx) {
     var streetRendered = 0L; private set
     var streetReused = 0L; private set
     var streetLastRenderMs = 0L; private set
+    /** UI-thread time spent on the street layer, summed, in microseconds: what a replay saves compared with a direct draw. */
+    var streetDirectUs = 0L; private set
+    var streetReusedUs = 0L; private set
 
     /**
      * Same picture as the last street draw: the camera within 1/16 px at the screen centre (nearby ground in a tilted view
@@ -326,9 +329,13 @@ class MapView3D(ctx: Context) : View(ctx) {
         val route = predictedRoute()
         val same = streetKeyMatches(route)
         stillFrames = if (same) stillFrames + 1 else 0
+        val t0 = nowNanos
         if (same && streetCached && c.isHardwareAccelerated) { // a software canvas (bitmap capture) cannot replay a node
             val node = streetNode
-            if (node != null && node.hasDisplayList()) { c.drawRenderNode(node); streetReused++; return }
+            if (node != null && node.hasDisplayList()) {
+                c.drawRenderNode(node); streetReused++; streetReusedUs += (nowNanos - t0) / 1000
+                return
+            }
         }
         // Record only once the camera has rested for two frames and no finger is down, so a pause mid-gesture or the
         // tail of a zoom/tilt animation does not pay for a recording it will throw away next frame.
@@ -351,7 +358,7 @@ class MapView3D(ctx: Context) : View(ctx) {
         streetCached = false
         rememberStreetKey(route)
         renderStreetLayer(c, f, route)
-        streetDirect++
+        streetDirect++; streetDirectUs += (nowNanos - t0) / 1000
     }
 
     private fun dropStreetCache() {

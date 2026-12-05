@@ -352,7 +352,7 @@ if tap "MORE ▾"; then
     # Street-layer cache (v3.0): while the camera rests, frames replay one recorded street layer. The share should be high
     # after the long still stretches of this test; "0%" with many frames would mean the cache never engages.
     if grep -qE "^Drawing:" "$OUT/11c-diagnostics.txt"; then
-      grep -E "^Drawing:" "$OUT/11c-diagnostics.txt" | sed 's/^/  /' | tee -a "$SUMMARY"
+      grep -E "^(Drawing:|Street layer on the UI thread:)" "$OUT/11c-diagnostics.txt" | sed 's/^/  /' | tee -a "$SUMMARY"
       grep -qE "^Drawing: 0% of [0-9]{3,}" "$OUT/11c-diagnostics.txt" && note "  WARN: street-layer cache never engaged"
     else note "  (Drawing line not in the dump)"; fi
     dismiss
