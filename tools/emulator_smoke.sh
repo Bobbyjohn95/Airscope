@@ -388,6 +388,16 @@ if tap "MORE ▾"; then
   fi
 fi
 
+note "-- trip report so far (MORE): the v3.1 card while scanning"
+if tap "MORE ▾"; then
+  if tap "Trip report so far" contains; then
+    sleep 2; shot 11i-trip-so-far; screen_text > "$OUT/11i-trip-so-far.txt"
+    if grep -q "Trip so far" "$OUT/11i-trip-so-far.txt"; then grep -E "^Trip so far|^Distance|^Devices|^Followed|^Cameras" "$OUT/11i-trip-so-far.txt" | head -5 | sed 's/^/  /' | tee -a "$SUMMARY"
+    else note "  (trip-so-far text not in the dump: check 11i-trip-so-far.png)"; fi
+    dismiss
+  fi
+fi
+
 note "-- web HUD"
 ensure_app
 if tap "HUD"; then HUD_OPENED=1; else HUD_OPENED=; fi; sleep 3
@@ -435,10 +445,20 @@ sleep 2
 shot 13-after-screen-off
 if adb shell dumpsys activity services "$PKG" | grep -q "ScanService"; then note "  scan service still running ✓"; else note "FAIL: scan service died with the screen off"; FAIL=1; fi
 
-note "-- stop scanning"
+note "-- stop scanning: the trip report card must open by itself (v3.1)"
 tap "STOP"
-sleep 2
+sleep 4
 shot 14-stopped
+screen_text > "$OUT/14-trip-report.txt"
+if grep -q "^Trip ·" "$OUT/14-trip-report.txt"; then
+  note "  trip report shown after STOP ✓"
+  grep -E "^Trip ·|^Distance|^Devices|^Followed|^Security|^Networks|^Cameras" "$OUT/14-trip-report.txt" | head -7 | sed 's/^/  /' | tee -a "$SUMMARY"
+  dismiss
+else
+  note "WARN: trip report card not seen after STOP (check 14-stopped.png; the ui dump may have failed)"
+  if dialog_up; then adb shell input keyevent 4; sleep 1; fi
+fi
+shot 15-after-report
 
 note "== results =="
 adb logcat -d -v time > "$OUT/logcat-full.txt"

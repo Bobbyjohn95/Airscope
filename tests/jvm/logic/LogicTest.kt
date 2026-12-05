@@ -1184,6 +1184,67 @@ fun main() {
         check("report: events + flagged device", rep.contains("== Events (2) ==") && rep.contains("WIFI-DISRUPT  y") && rep.contains("@ 1.00000, 2.00000") && rep.contains("new-here") && rep.contains("Never seen at Home"), rep.take(400))
     }
 
+    // ---- Trip report (v3.1): plain words from what the session kept, "unknown" where it cannot tell
+    run {
+        val od = Odometer()
+        check("odometer: nothing before a fix", od.distanceOrNull == null)
+        od.add(33.9212, -84.8410, 5.0)
+        for (k in 0 until 50) od.add(33.9212 + (k % 3) * 0.00002, -84.8410, 5.0) // ~2 m jitter while standing still
+        check("odometer: standing still adds nothing", od.metres == 0.0 && od.distanceOrNull == 0.0, od.metres)
+        var la = 33.9212
+        for (k in 0 until 100) { la += 0.0001; od.add(la, -84.8410, 8.0) } // 100 steps of ~11 m north
+        check("odometer: a 1.1 km walk adds up", od.metres > 1050 && od.metres < 1150, od.metres)
+        val before = od.metres
+        od.add(la + 0.01, -84.8410, 150.0) // a 1 km jump with a 150 m error circle: not trusted
+        check("odometer: a rough fix is ignored", od.metres == before, od.metres)
+        od.reset()
+        check("odometer: reset -> unknown again", od.distanceOrNull == null)
+
+        val t = 1_700_000_000_000L
+        fun row(title: String, cat: Category, kind: Kind = Kind.BLE, sightings: Int = 1, score: Int = 0, tags: List<String> = emptyList(),
+                follow: Double = 0.0, days: Int = 0, grade: Char? = null, tracker: Boolean = false, place: String = "") =
+            Trip.Row(title, kind, cat, sightings, score, tags, follow, days, grade, place, tracker)
+        val rows = listOf(
+            row("Sarah's iPhone", Category.PHONE), row("Galaxy Buds2", Category.WEARABLE, days = 3),
+            row("AirTag", Category.TRACKER, score = 55, tags = listOf("following"), follow = 2600.0, tracker = true),
+            row("Tile", Category.TRACKER, days = 1, tracker = true),
+            row("HomeNet", Category.NETWORK, Kind.WIFI, days = 4, grade = 'A'), row("xfinitywifi", Category.NETWORK, Kind.WIFI, days = 1, grade = 'F'),
+            row("Linksys", Category.NETWORK, Kind.WIFI, days = 1, grade = 'D'),
+            row("ESP32 Marauder", Category.NETWORK, Kind.WIFI, score = 60, tags = listOf("attack-tool"), days = 1, grade = 'F'),
+            row("Ring Doorbell", Category.CAMERA_IOT, sightings = 3, days = 2, place = "Never seen at Home before", tags = listOf("new-here")),
+            row("Toyota", Category.VEHICLE, follow = 2100.0),
+        )
+        val log = SecurityLog(); log.add("BLE-SPAM", "flood", t + 60_000, null, null); log.add("BLE-SPAM", "flood", t + 120_000, null, null)
+        val cams = listOf(Trip.Camera("Flock Safety ALPR", t + 10 * 60_000, 102.0), Trip.Camera("Flock Safety ALPR", t + 20 * 60_000, 1200.0))
+        val inp = Trip.Input(t, t + 51 * 60_000, 3400.0, rows, log.snapshot, cams, listOf(Trip.Stop("Home", 20)))
+        val rep = Trip.build(inp)
+        val txt = rep.text
+        check("trip: header with duration and distance", txt.contains("(51 min)") && txt.contains("Distance: about 3.4 km by GPS"), txt.lines().take(2))
+        check("trip: places line", txt.contains("Places: Home 20 min"))
+        check("trip: device counts by category", txt.contains("Devices: 10 heard") && txt.contains("4 networks & other") && txt.contains("2 trackers"), txt)
+        check("trip: first-ever / known / random addresses, honestly", txt.contains("4 never seen before, 3 seen on earlier days; 3 use random addresses"), txt)
+        check("trip: came back", txt.contains("Came back after a 3+ min gap: Ring Doorbell (3×)"))
+        check("trip: followed you names the tracker with distance", txt.contains("Followed you: 1 device") && txt.contains("AirTag · TRACK · with you for 2.6 km · score 55"), txt)
+        check("trip: trackers heard line", txt.contains("Trackers heard: 2 (AirTag, Tile)."))
+        check("trip: security section", txt.contains("Attack / audit tool: ESP32 Marauder (score 60)") && txt.contains("New at a marked place: Ring Doorbell · Never seen at Home before") && txt.contains("Bluetooth pairing spam ×2"), txt)
+        check("trip: network grades", txt.contains("Networks: 4 · grades A 1, D 1, F 2") && txt.contains("2 open, 1 outdated (WEP)"), txt)
+        check("trip: cameras passed with time and distance", txt.contains("Cameras passed: 2") && txt.contains("Flock Safety ALPR · 102 m") && txt.contains("· 1.2 km"), txt)
+        check("trip: headline", rep.headline == "51 min · 3.4 km · 10 devices · 1 followed you · 2 cameras passed · 1 security finding", rep.headline)
+        check("trip: minutes", rep.minutes == 51 && !rep.live)
+        check("trip: nothing is called certain", txt.endsWith("\"unknown\" means AirScope could not tell.") && !txt.contains("AirTag kept") )
+
+        val quiet = Trip.build(Trip.Input(t, t + 3 * 60_000, null, listOf(row("HomeNet", Category.NETWORK, Kind.WIFI, days = 4, grade = 'A')), emptyList(), emptyList(), emptyList()))
+        check("trip: no GPS -> distance unknown, cameras unchecked", quiet.text.contains("Distance: unknown (no GPS fix during this trip)") && quiet.text.contains("Cameras passed: none alerted (no GPS"), quiet.text)
+        check("trip: quiet trip says nothing followed, nothing to report", quiet.text.contains("Followed you: nothing.") && quiet.text.contains("Security: nothing to report.") && quiet.headline == "3 min · 1 device · nothing followed you", quiet.headline)
+        val crowd = (1..6).map { row("Phone $it", Category.PHONE, follow = 2500.0) }
+        val bus = Trip.build(Trip.Input(t, t + 30 * 60_000, 50.0, crowd, emptyList(), emptyList(), emptyList(), live = true))
+        check("trip: a crowd moving with you is not following", bus.text.contains("6 devices moved with you at once (a bus, train or group), which is not following") && bus.text.contains("Distance: you stayed put"), bus.text)
+        check("trip: live report says so far", bus.live && bus.text.startsWith("Trip so far · ") && !bus.text.contains("earlier days"))
+        check("trip: worth it = something heard or a minute", !Trip.worthIt(Trip.Input(t, t + 30_000, null, emptyList(), emptyList(), emptyList(), emptyList())) &&
+            Trip.worthIt(Trip.Input(t, t + 61_000, null, emptyList(), emptyList(), emptyList(), emptyList())) && Trip.worthIt(Trip.Input(t, t + 1000, null, crowd, emptyList(), emptyList(), emptyList())))
+        check("trip: durations", Trip.duration(30_000) == "under a minute" && Trip.duration(59 * 60_000) == "59 min" && Trip.duration(120 * 60_000) == "2 h" && Trip.duration(135 * 60_000) == "2 h 15 min")
+    }
+
     println(if (failures == 0) "ALL LOGIC TESTS PASSED" else "$failures FAILURE(S)")
     if (failures > 0) throw AssertionError("$failures test failure(s)")
 }

@@ -16,8 +16,12 @@ object Notifier {
     private const val CH_ALERT = "alerts"
     private const val CH_POLICE = "police"
     private const val CH_UPDATE = "updates"
+    private const val CH_TRIP = "trips"
     const val EXTRA_SELECT = "select_key"
+    /** The notification that opens the trip report card. */
+    const val EXTRA_TRIP = "trip_report"
     const val UPDATE_ID = 900
+    const val TRIP_ID = 901
 
     fun ensureChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -39,6 +43,11 @@ object Notifier {
         nm.createNotificationChannel(
             NotificationChannel(CH_UPDATE, "App updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "New AirScope builds from GitHub"
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_TRIP, "Trip reports", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "A plain-words summary when a scan ends (silent)"; setShowBadge(false)
             },
         )
     }
@@ -160,6 +169,15 @@ object Notifier {
         val id = slotId(200_000, 8, "MAP:${a.id}")
         // A passed camera stops mattering after a while: the alert clears itself after 20 minutes.
         post(ctx, CH_POLICE, id, title, text, openApp(ctx, id, "MAP:${a.id}"), timeoutMs = 20 * 60_000L, group = "alpr")
+    }
+
+    /** The scan ended while you were not looking at the app: one silent summary, tap for the full report. */
+    fun trip(ctx: Context, r: Trip.Report) {
+        val i = Intent(ctx, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(EXTRA_TRIP, true)
+        val pi = PendingIntent.getActivity(ctx, TRIP_ID, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        post(ctx, CH_TRIP, TRIP_ID, "Trip report: " + r.headline, r.text, pi, timeoutMs = 12 * 3_600_000L)
     }
 
     fun update(ctx: Context, title: String, text: String, intent: PendingIntent? = null) {

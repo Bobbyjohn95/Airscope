@@ -194,7 +194,12 @@ class ScanService : Service() {
         Prefs.putBool(this, "was_running", false)
         Engine.post {
             Engine.handler.removeCallbacks(notifTick)
+            val before = Engine.lastTrip
             Engine.stopScanning()
+            // The app shows the report itself when STOP was pressed there; stopped from the notification or Recents, the
+            // summary goes to a silent notification so the trip isn't lost.
+            val trip = Engine.lastTrip
+            if (trip != null && trip !== before && !Updater.uiVisible && trip.minutes >= 2) Notifier.trip(this, trip)
         }
         hud?.stop()
         hud = null

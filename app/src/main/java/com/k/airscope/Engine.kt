@@ -73,6 +73,39 @@ object Engine {
     @Volatile var sessionStartedAt = 0L
     private var lastSessionAt = 0L
 
+    // ---- trip report: what this session added up to (engine thread; the UI reads lastTrip)
+    /** Report of the last finished scan session (survives until the next one ends). */
+    @Volatile var lastTrip: Trip.Report? = null
+        private set
+    private val odometer = Odometer()
+    private val tripPlaceMs = LinkedHashMap<String, Long>()
+    private val tripCameras = ArrayList<Trip.Camera>()
+    private var lastTickAt = 0L
+    private var odoNanos = 0L
+
+    private fun tripInput(now: Long, live: Boolean): Trip.Input {
+        val start = store.sessionStart
+        val rows = store.devices.values.asSequence()
+            .filter { it.lastSeen >= start && it.readings > 0 }
+            .map { d ->
+                Trip.Row(
+                    d.displayName(), d.kind, d.category, d.sightings.coerceAtLeast(1), d.score, d.secTags, d.followM,
+                    daysSeen = if (HistoryDb.shouldTrack(d)) d.daysSeen.coerceAtLeast(1) else 0,
+                    grade = if (d.kind == Kind.WIFI) WifiSecurity.grade(d.security, d.wps).first else null,
+                    placeNote = d.placeNote, bleTracker = d.bleType in Classifier.TRACKERS,
+                )
+            }
+            .take(2000).toList()
+        val places = tripPlaceMs.map { Trip.Stop(it.key, (it.value / 60_000L).toInt()) }.filter { it.minutes >= 1 }
+        return Trip.Input(start, now, odometer.distanceOrNull, rows, secLog.snapshot, ArrayList(tripCameras), places, live)
+    }
+
+    /** Engine thread: the report for the session so far (while scanning) or the finished one. */
+    private fun buildTrip(now: Long, live: Boolean): Trip.Report = Trip.build(tripInput(now, live))
+
+    /** The report of the scan so far, delivered on the engine thread (null when nothing is running). */
+    fun tripNow(cb: (Trip.Report?) -> Unit) = post { cb(if (running) buildTrip(System.currentTimeMillis(), live = true) else null) }
+
     private fun refreshSession(now: Long) {
         if (now - lastSessionAt < 5_000) return
         lastSessionAt = now
@@ -186,6 +219,7 @@ object Engine {
         running = true
         store.sessionStart = System.currentTimeMillis()
         store.log("SYS", "New scan session")
+        odometer.reset(); tripPlaceMs.clear(); tripCameras.clear(); lastTickAt = 0L
         scanner = SignalScanner(app, handler).also { it.start() }
         syncLan()
         geo.alprEnabled = alprOn
@@ -204,6 +238,9 @@ object Engine {
         lanListener?.stop(); lanListener = null
         geo.stop()
         saveHistory()
+        val now = System.currentTimeMillis()
+        val trip = tripInput(now, live = false)
+        if (Trip.worthIt(trip)) { lastTrip = Trip.build(trip); store.log("SYS", "Trip report: " + lastTrip!!.headline, now) }
         publish()
     }
 
@@ -313,6 +350,9 @@ object Engine {
             store.linkRotated(now) // same device under a new random address: keep its history in one place
             val here = places.at(geo.lat, geo.lon)
             for (d in places.learn(here, store.active(now), now)) store.log("PLACE", "${d.displayName()} [${d.id}]: ${d.placeNote}", now)
+            if (here != null && lastTickAt > 0) tripPlaceMs[here.name] = (tripPlaceMs[here.name] ?: 0L) + (now - lastTickAt).coerceIn(0L, 5_000L)
+            lastTickAt = now
+            geo.lat?.let { la -> geo.lon?.let { lo -> if (geo.fixNanos != odoNanos) { odoNanos = geo.fixNanos; odometer.add(la, lo, geo.accuracy) } } }
             if (now - lastSpamCheck > 3_000) { lastSpamCheck = now; bleSpam.check(now) { store.devices[it] }?.let { securityEvent("BLE-SPAM", it, now) } }
             if (store.choicesChanged) { store.choicesChanged = false; Prefs.savePriorities(app, store.priorities); Prefs.saveTrusted(app, store.trustedKeys) }
             matchLanNames(now)
@@ -337,7 +377,10 @@ object Engine {
                 ssids.expire(now)
             }
             if (now - lastHistorySave > 5 * 60_000) { lastHistorySave = now; saveHistory() }
-            if (alprOn) for (h in geo.dueAlerts(now)) alprAlert?.invoke(h)
+            if (alprOn) for (h in geo.dueAlerts(now)) {
+                alprAlert?.invoke(h)
+                if (tripCameras.size < 200) tripCameras += Trip.Camera(h.alpr.title().removeSuffix(" (mapped)"), now, h.dist)
+            }
             publish()
             handler.postDelayed(this, 500)
         }

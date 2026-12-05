@@ -119,6 +119,8 @@ class MainActivity : Activity() {
     private var lastListVersion = -1L
     private var lastListAt = 0L
     private var pendingStart = false
+    /** STOP was pressed here at this time: show the trip report as soon as the engine has built it. */
+    private var tripWantedSince = 0L
     private var hudUrl: String? = null
     private var hudUrlAt = 0L
 
@@ -171,6 +173,10 @@ class MainActivity : Activity() {
         i?.getStringExtra(Notifier.EXTRA_SELECT)?.let {
             selectedKey = it
             showTimeline = false
+        }
+        if (i?.getBooleanExtra(Notifier.EXTRA_TRIP, false) == true) {
+            i.removeExtra(Notifier.EXTRA_TRIP)
+            Engine.lastTrip?.let { r -> ui.post { showTrip(r) } }
         }
     }
 
@@ -348,6 +354,7 @@ class MainActivity : Activity() {
 
     private fun toggleScan() {
         if (Engine.running) {
+            tripWantedSince = System.currentTimeMillis()
             ScanService.stop(this)
         } else if (granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
             ScanService.start(this)
@@ -448,6 +455,7 @@ class MainActivity : Activity() {
         pm.menu.add(0, 4, 0, "Export CSV")
         pm.menu.add(0, 5, 0, "Clear session")
         pm.menu.add(0, 7, 0, "Session log (seen again)")
+        pm.menu.add(0, 16, 0, if (Engine.running) "Trip report so far…" else "Last trip report…")
         pm.menu.add(0, 13, 0, "On your Wi-Fi (${Engine.lanRows.size} named)…")
         pm.menu.add(0, 14, 0, "Security log (${Engine.secLog.snapshot.size}) & report…")
         pm.menu.add(0, 15, 0, "Places: home / work (${Engine.placeViews.size})…")
@@ -474,6 +482,8 @@ class MainActivity : Activity() {
                 13 -> showLan()
                 14 -> showSecurityLog()
                 15 -> showPlaces()
+                16 -> if (Engine.running) Engine.tripNow { r -> ui.post { if (r != null && !isDestroyed) showTrip(r) } }
+                      else Engine.lastTrip?.let { showTrip(it) } ?: toast("No trip yet: a report is made when a scan ends (STOP)")
             }
             true
         }
@@ -510,6 +520,26 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             toast("Export failed: ${e.message}")
         }
+    }
+
+    /** What the scan session added up to, in plain words: shown when STOP is pressed here, or from MORE at any time. */
+    private fun showTrip(r: Trip.Report) {
+        if (isFinishing || isDestroyed) return
+        val tv = text(r.text, 11.5f, Color.LTGRAY).apply { setPadding(dp(16), dp(8), dp(16), dp(8)); setTextIsSelectable(true) }
+        AlertDialog.Builder(this).setTitle(if (r.live) "Trip so far" else "Trip report")
+            .setView(ScrollView(this).apply { addView(tv) })
+            .setPositiveButton("Close", null)
+            .setNeutralButton("Share") { _, _ ->
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_SUBJECT, "AirScope trip report").putExtra(Intent.EXTRA_TEXT, r.text)
+                try { startActivity(Intent.createChooser(send, "Share trip report")) } catch (e: Exception) { toast("Nothing to share with: ${e.message}") }
+            }
+            .setNegativeButton("Save") { _, _ ->
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date(r.start))
+                try { saveToDownloads("airscope_trip_$stamp.txt", r.text, "text/plain"); toast("Saved airscope_trip_$stamp.txt to Downloads/AirScope") }
+                catch (e: Exception) { toast("Save failed: ${e.message}") }
+            }
+            .show()
     }
 
     /** Marked places (home, work): what is normally there is learned over 3 days; new fixed gear then alerts. */
@@ -947,6 +977,11 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         val s = Engine.snapshot
+        if (tripWantedSince > 0L && !s.scanning) {
+            val r = Engine.lastTrip
+            if (r != null && r.end >= tripWantedSince) { tripWantedSince = 0L; showTrip(r) }
+            else if (System.currentTimeMillis() - tripWantedSince > 10_000L) tripWantedSince = 0L // nothing worth a report
+        }
         val q = searchQuery
         val vis = s.devices.filter { mode.matches(it) && (q.isEmpty() || matchesQuery(it, q)) }
         radar.searchQuery = q
