@@ -26,14 +26,14 @@ jobs:
     outputs:
       stable: ${{ steps.sign.outputs.stable }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -42,7 +42,7 @@ jobs:
       - name: Check Android SDK
         run: echo "ANDROID_HOME=$ANDROID_HOME" && ls "$ANDROID_HOME"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       # Full vendor tables (IEEE MAC prefixes, Bluetooth SIG companies/UUIDs) for device labels.
       # Never fails the build; the app has small built-in tables as a fallback.
@@ -104,7 +104,7 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs AirScope.apk | grep -i sha-256 || true
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: AirScope-apk
           path: AirScope.apk
@@ -118,9 +118,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: AirScope-apk
 
@@ -146,7 +146,7 @@ jobs:
         if: always()
         run: cat emulator-report/summary.txt >> "$GITHUB_STEP_SUMMARY" || true
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: emulator-report
@@ -160,7 +160,7 @@ jobs:
     if: ${{ always() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && (needs.emulator-test.result == 'success' || needs.emulator-test.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: AirScope-apk
 
