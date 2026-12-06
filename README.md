@@ -4,6 +4,12 @@ A personal signal-observation app for the Pixel 8 Pro (Android 10+, GrapheneOS-f
 It **only listens**. It reads Wi-Fi beacons and Bluetooth LE advertisements that devices already
 broadcast. It never connects to, jams, deauths or transmits to anything.
 
+## What's new in v3.1.1: build pipeline brought up to date (nothing changes in the app)
+- The GitHub Actions steps that compile, test, emulator-check and publish each build were moved to their current
+  major versions (they had been flagged as deprecated on every run). The build steps, the signing key, the emulator
+  test and the way releases are published are exactly as before; the Gradle cache stays on the plain open-source
+  GitHub cache. This build exists only to prove the pipeline end to end, which is why it carries no app change.
+
 ## What's new in v3.1: a trip report when you stop
 - **Press STOP and you get a plain-words report of the trip.** How long and how far (by GPS); how many devices were
   heard and of what kind; how many were first heard today and how many AirScope knew from earlier days (random
