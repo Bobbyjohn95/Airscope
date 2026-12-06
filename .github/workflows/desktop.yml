@@ -21,8 +21,8 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Unit tests
@@ -42,8 +42,8 @@ jobs:
             name: windows
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Vendor tables (same source as the app)
@@ -72,7 +72,7 @@ jobs:
         shell: bash
         working-directory: desktop/dist/airscope-desktop
         run: ./airscope-desktop --once --no-ble || ./airscope-desktop.exe --once --no-ble
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: airscope-desktop-${{ matrix.name }}
           path: desktop/dist/airscope-desktop
