@@ -42,7 +42,11 @@ jobs:
       - name: Check Android SDK
         run: echo "ANDROID_HOME=$ANDROID_HOME" && ls "$ANDROID_HOME"
 
+      # 'basic' keeps the open-source cache path (plain GitHub Actions cache, as before). The v6 default
+      # 'enhanced' is Gradle's commercial caching component; the project uses no third-party services unasked.
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
 
       # Full vendor tables (IEEE MAC prefixes, Bluetooth SIG companies/UUIDs) for device labels.
       # Never fails the build; the app has small built-in tables as a fallback.
