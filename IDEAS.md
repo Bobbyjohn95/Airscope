@@ -58,7 +58,9 @@ the project log (and `docs/coworker-history.md` for the old ones), not here.
 - checkout v5→v7, setup-java v5→v6, setup-python v5→v7, upload-artifact v4→v7, download-artifact v4→v8,
   gradle/actions v4→v6 (emulator-runner v2 is current). Touches the publish job's `download-artifact` only in version.
   One branch run must prove all three jobs; merged on its own, with no app change, so a failure is easy to see.
-  Approved by K 2026-12-05. Size: 10 lines, one run.
+  Approved by K 2026-12-05. Size: 10 lines, one run. *Status: shipped 2026-12-06 as build 101 (see README v3.1.1); review
+  caught that setup-gradle v6 defaults to Gradle's commercial cache component, so the workflow pins the open
+  `cache-provider: basic`. desktop.yml bumped the same way (its own run green).*
 
 ### 6. Desktop beta — next steps
 - Places and the one-shot BLE spam watch on desktop; a real dBm reading on Windows (WlanAPI) instead of the signal
