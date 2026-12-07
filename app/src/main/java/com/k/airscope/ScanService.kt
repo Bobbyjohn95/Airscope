@@ -104,8 +104,9 @@ class ScanService : Service() {
             } catch (_: Exception) { null }
             // "02:00:00:00:00:00" is Android's stand-in when the address is withheld from the app: then it is simply unknown
             val clean = bssid?.lowercase(java.util.Locale.US)?.takeIf { it.length == 17 && it != "02:00:00:00:00:00" }
+            // Withheld (location off) while still on the same network: the phone has not left it, so keep what we knew;
+            // only onLost ends it.
             if (clean != null) { bssidFrom = network; Heuristics.setJoined(clean) }
-            else if (bssidFrom == network) { bssidFrom = null; Heuristics.setJoined(null) }
         }
         override fun onLost(network: android.net.Network) {
             val lostAt = System.currentTimeMillis()

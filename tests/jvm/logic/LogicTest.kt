@@ -111,6 +111,10 @@ fun main() {
     val otherSvc = Classifier.classifyBle("c6:22:33:44:55:6b", false, AdvParser.parse(ad(uuid128("6ba1b218-15a8-461f-9fa8-5dcae273eafe"))), db)
     check("A different custom service is not a mesh radio", otherSvc.label != Classifier.MESH_RADIO, otherSvc.label)
     check("A mesh radio is not a tracker", Classifier.MESH_RADIO !in Classifier.TRACKERS)
+    val dultMesh = Classifier.classifyBle("c6:22:33:44:55:6c", true, AdvParser.parse(ad(uuids(0xFCB2), uuid128(Patterns.MESHTASTIC_UUID), name("Meshtastic_ab3c"))), db)
+    check("A tracker named Meshtastic_xxxx (even with the service) stays a tracker", dultMesh.category == Category.TRACKER && dultMesh.bleType == Classifier.DULT, "${dultMesh.label} ${dultMesh.bleType}")
+    val tileMesh = Classifier.classifyBle("c6:22:33:44:55:6d", true, AdvParser.parse(ad(svcData(0xFEED, 1, 2), name("Meshtastic_ab3c"))), db)
+    check("Tile named Meshtastic_xxxx stays a Tile", tileMesh.bleType == Classifier.TILE, tileMesh.bleType)
 
     val ib = IntArray(23).also { it[0] = 0x02; it[1] = 0x15; it[22] = 0xC5 } // measured power -59
     val ibeacon = Classifier.classifyBle("c4:22:33:44:55:66", true, AdvParser.parse(ad(mfr(0x004C, *ib))), db)
@@ -1283,7 +1287,9 @@ fun main() {
         check("trip: quiet trip, camera alerts off", clear.text.contains("Followed you: nothing.") && clear.text.contains("Security: nothing to report.") && clear.text.contains("Mapped cameras: alerts were off") &&
             clear.headline == "3 min · 800 m · 1 device · nothing followed you", clear.headline)
         val noMap = Trip.build(Trip.Input(t, t + 3 * 60_000, 800.0, listOf(row("HomeNet", Category.NETWORK, Kind.WIFI, days = 4, grade = 'A', fixed = true)), emptyList(), emptyList(), emptyList(), cameraMap = false))
-        check("trip: camera map never loaded -> cameras unknown, not 'no alert'", noMap.text.contains("Mapped cameras: unknown (the camera map could not be loaded") && !noMap.text.contains("within range of your track"), noMap.text)
+        check("trip: camera map never loaded -> cameras unknown, not 'no alert'", noMap.text.contains("Mapped cameras: unknown (no camera map data was available, not even a saved copy") && !noMap.text.contains("within range of your track"), noMap.text)
+        val noMapLive = Trip.build(Trip.Input(t, t + 60_000, 100.0, emptyList(), emptyList(), emptyList(), emptyList(), live = true, cameraMap = false))
+        check("trip: live report with no map data yet says 'yet'", noMapLive.text.contains("Mapped cameras: unknown (no camera map data yet"), noMapLive.text)
         val noMapNoGps = Trip.build(Trip.Input(t, t + 3 * 60_000, null, listOf(row("HomeNet", Category.NETWORK, Kind.WIFI, days = 4, grade = 'A', fixed = true)), emptyList(), emptyList(), emptyList(), cameraMap = false))
         check("trip: no GPS wording wins over no map", noMapNoGps.text.contains("Mapped cameras: no alert (no GPS fix"), noMapNoGps.text)
         val noMapOff = Trip.build(Trip.Input(t, t + 3 * 60_000, 800.0, emptyList(), emptyList(), emptyList(), emptyList(), cameraAlerts = false, cameraMap = false))

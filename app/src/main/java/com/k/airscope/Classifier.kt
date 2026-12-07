@@ -223,7 +223,8 @@ object Classifier {
         }
 
         // --- Mesh radios: a Meshtastic node advertises its GATT service (and usually its default name, see below)
-        if (adv.uuid128.any { it.equals(Patterns.MESHTASTIC_UUID, ignoreCase = true) }) {
+        // A tracker stays a tracker whatever else it advertises or calls itself: the name is the sender's choice.
+        if (c.bleType !in TRACKERS && adv.uuid128.any { it.equals(Patterns.MESHTASTIC_UUID, ignoreCase = true) }) {
             c.bleType = MESH_RADIO
             c.facts["Mesh radio"] = "Meshtastic service advertised (LoRa mesh node; the phone app pairs over this)"
             c.set(Category.NETWORK, MESH_RADIO, 85)
@@ -255,7 +256,7 @@ object Classifier {
         if (name.isNotEmpty()) {
             when {
                 Patterns.teslaBle.matches(name) -> c.set(Category.VEHICLE, "Tesla vehicle (phone key)", 66)
-                Patterns.meshtasticName.matches(name) -> {
+                Patterns.meshtasticName.matches(name) && c.bleType !in TRACKERS -> {
                     // The firmware's default name; the service UUID (above) is the stronger evidence when it is in the advert
                     if (c.bleType != MESH_RADIO) { c.bleType = MESH_RADIO; c.facts["Mesh radio"] = "Named in Meshtastic's default form (Meshtastic_xxxx)" }
                     c.set(Category.NETWORK, MESH_RADIO, 70)

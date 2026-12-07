@@ -37,7 +37,7 @@ DRONE_NAME = _rx(r"(dji|mavic|tello|skydio|anafi|autel|\bspark-|phantom|fpv|\bmi
 # Meshtastic LoRa mesh node (meshtastic/firmware src/BluetoothCommon.h, src/main.cpp getDeviceName): the GATT service is
 # advertised; the scan-response name is "Meshtastic_xxxx" unless the owner set a short name ("<shortname>_xxxx").
 MESHTASTIC_UUID = "6ba1b218-15a8-461f-9fa8-5dcae273eafd"
-MESHTASTIC_NAME = _rx(r"^meshtastic_[0-9a-f]{4}$")
+MESHTASTIC_NAME = re.compile(r"meshtastic_[0-9a-f]{4}", re.IGNORECASE)  # used with fullmatch
 MESH_RADIO = "Meshtastic mesh radio (LoRa)"
 HOTSPOT_NAME = _rx(r"(iphone|android|galaxy|pixel|hotspot|moto|oneplus|redmi|'s phone|^direct-.*android)")
 FLEET_ROUTER_SSID = _rx(r"^(IBR\d{3,4}|R\d{3,4}|AER\d{4}|E\d{3,4}|CBA\d{3,4})(LP\w*)?-[0-9a-f]{3}$")
@@ -686,13 +686,14 @@ def classify_ble(addr: str, name: Optional[str], mfr: Dict[int, bytes], uuid16: 
     ms = mfr.get(0x0006)
     if ms is not None:
         c.set("PHONE", "Windows PC (Connected Devices)", 68)
-    if any(u.lower() == MESHTASTIC_UUID for u in (uuid128 or ())):
+    # A tracker stays a tracker whatever else it advertises or calls itself (the name is the sender's choice)
+    if c.ble_type not in TRACKERS and any(u.lower() == MESHTASTIC_UUID for u in (uuid128 or ())):
         c.ble_type = MESH_RADIO
         c.facts["Mesh radio"] = "Meshtastic service advertised (LoRa mesh node; the phone app pairs over this)"
         c.set("NETWORK", MESH_RADIO, 85)
 
     if n:
-        if MESHTASTIC_NAME.match(n):
+        if MESHTASTIC_NAME.fullmatch(n) and c.ble_type not in TRACKERS:
             if c.ble_type != MESH_RADIO:
                 c.ble_type = MESH_RADIO
                 c.facts["Mesh radio"] = "Named in Meshtastic's default form (Meshtastic_xxxx)"

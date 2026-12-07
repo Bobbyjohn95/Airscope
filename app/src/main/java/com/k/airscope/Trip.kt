@@ -200,7 +200,8 @@ object Trip {
         appendLine()
         when {
             !i.cameraAlerts -> appendLine("Mapped cameras: alerts were off for this trip (MORE → Mapped ALPR alerts).")
-            !i.cameraMap && i.cameras.isEmpty() && !noGps -> appendLine("Mapped cameras: unknown (the camera map could not be loaded during this trip, so nothing was checked).")
+            !i.cameraMap && i.cameras.isEmpty() && !noGps -> appendLine(if (i.live) "Mapped cameras: unknown (no camera map data yet, so nothing has been checked)."
+                else "Mapped cameras: unknown (no camera map data was available, not even a saved copy, so nothing was checked).")
             i.cameras.isEmpty() -> appendLine("Mapped cameras: no alert" + (if (noGps) " (no GPS fix, so the map could not be checked)" else " within range of your track") + ".")
             else -> {
                 appendLine("Mapped cameras alerted: ${i.cameras.size} (ahead or nearby at the time; you may have turned off before reaching one)")

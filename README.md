@@ -9,7 +9,7 @@ broadcast. It never connects to, jams, deauths or transmits to anything.
   Meshtastic) used to show up as an "Espressif IoT device" or an unknown Bluetooth device. The firmware advertises its
   own Bluetooth service and, by default, a name like `Meshtastic_ab3c`; AirScope now recognises both (verified against
   the meshtastic/firmware source) and lists the node as "Meshtastic mesh radio (LoRa)" under Networks & other, with a
-  detail line saying which of the two it saw. A node whose owner gave it a short name is still recognised by its
+  detail line saying which evidence it used. A node whose owner gave it a short name is still recognised by its
   service; a name like `Bob_ab3c` on its own is not called a radio, because it could be anything. Searching
   "meshtastic" finds them. No new category or radar wedge: it is a radio someone carries or mounts, not a tracker.
 - **The Wi-Fi network you just left is not suddenly a stranger's hotspot.** When the phone drops off a network it was
@@ -17,9 +17,11 @@ broadcast. It never connects to, jams, deauths or transmits to anything.
   nearby" and "moving with you" within seconds, which is how a friend's hotspot or the car's Wi-Fi went HIGH on a
   drive. For 15 minutes after leaving it now keeps its joined reading, noted as "the Wi-Fi network this phone was
   joined to until N min ago"; what the network is (open, WEP, an evil twin of a known name) still counts as before.
-- **The trip report says "unknown" when the camera map never loaded.** It used to read "Mapped cameras: no alert within
-  range of your track" even on a trip where the camera data could not be downloaded at all, which is not the same
-  thing. Now that case reads "unknown (the camera map could not be loaded during this trip, so nothing was checked)".
+  If Android withholds the network's address (location off) while you are still on it, the app keeps what it knew.
+- **The trip report says "unknown" when there was no camera data at all.** It used to read "Mapped cameras: no alert
+  within range of your track" even when no camera data was available for the whole trip (download failed and the
+  phone had no saved copy either), which is not the same thing. Now that case reads "unknown (no camera map data was
+  available, not even a saved copy, so nothing was checked)"; a saved copy from an earlier trip still counts as data.
   Alerts-off and no-GPS trips keep their own wording.
 
 ## What's new in v3.1.1: build pipeline brought up to date (nothing changes in the app)

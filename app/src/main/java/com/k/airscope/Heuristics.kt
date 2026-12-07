@@ -12,9 +12,8 @@ object Heuristics {
     /** BSSID (lowercase) of the Wi-Fi access point this phone is joined to, null when none or withheld; set by the scan service. */
     @Volatile var joinedBssid: String? = null
         private set
-    /** The network left most recently and when: it keeps its "joined" reading for JOINED_GRACE_MS (a drop-out is not a stranger). */
-    @Volatile private var leftBssid: String? = null
-    @Volatile private var leftAt = 0L
+    /** The network left most recently and when (one field, so a rescore never sees a new address with an old time): it keeps its "joined" reading for JOINED_GRACE_MS. */
+    @Volatile private var left: Pair<String, Long>? = null
 
     const val PERSIST_MS = 10 * 60_000L
     const val JOINED_GRACE_MS = 15 * 60_000L
@@ -22,15 +21,15 @@ object Heuristics {
     /** Called by the scan service when the joined network changes (null = none, or the address is withheld). */
     fun setJoined(bssid: String?, now: Long = System.currentTimeMillis()) {
         val old = joinedBssid
-        if (old != null && !old.equals(bssid, ignoreCase = true)) { leftBssid = old; leftAt = now }
+        if (old != null && !old.equals(bssid, ignoreCase = true)) left = old to now
         joinedBssid = bssid
     }
 
     /** Minutes since this access point stopped being the joined one, or null if it is joined now / was never joined / left too long ago. */
     private fun leftMinutes(d: Device, now: Long): Long? {
-        val left = leftBssid ?: return null
-        if (!d.id.equals(left, ignoreCase = true) || now - leftAt >= JOINED_GRACE_MS) return null
-        return ((now - leftAt) / 60_000L).coerceAtLeast(0)
+        val (bssid, at) = left ?: return null
+        if (!d.id.equals(bssid, ignoreCase = true) || now - at >= JOINED_GRACE_MS) return null
+        return ((now - at) / 60_000L).coerceAtLeast(0)
     }
 
     fun securityLabel(caps: String): String = when {
@@ -105,7 +104,8 @@ object Heuristics {
                 when {
                     d.bleType in Classifier.TRACKERS -> { s += 30; f += "Tracker has stayed with you for $mins min" }
                     d.category == Category.POLICE -> { s += 10; f += "Present for $mins min" }
-                    d.category != Category.NETWORK -> { s += 10; f += "Nearby for $mins min" }
+                    // A mesh radio is carried gear, not a fixed network, so its time next to you is worth a line
+                    d.category != Category.NETWORK || d.bleType == Classifier.MESH_RADIO -> { s += 10; f += "Nearby for $mins min" }
                 }
             }
             if (d.smoothRssi > -45) { s += 10; f += "Very close (about 1 m)" }
