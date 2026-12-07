@@ -117,6 +117,14 @@ object Patterns {
     val wearableName = rx("(watch|band|buds|airpods|beats|\\bwh-|\\bwf-|jbl|bose|jabra|sennheiser|soundcore|skullcandy|fitbit|garmin|oura|whoop|amazfit|mi band|versa|forerunner|fenix|venu|polar|suunto|coros|earbuds|headphones|headset|hearing)")
     val vehicleName = rx("(tesla|chevrolet|chevy|\\bgmc\\b|buick|cadillac|(?<![a-z])ford(?![a-z])|myford|fordpass|fordwifi|(?<![a-z])lincoln(?![a-z])|lincolnwifi|mylincoln|toyota|lexus|(?<![a-z])honda|myhonda|acura|nissan|infiniti|hyundai|\\bkia\\b|subaru|mazda|jeep|dodge|chrysler|\\bram\\b|bmw|mercedes|\\baudi\\b|\\bvw\\b|volkswagen|volvo|porsche|rivian|polestar|uconnect|\\bsync\\b|carplay|android auto|\\bmmi\\b|obd|vgate|elm327|dash ?cam|70mai|viofo|blackvue|nextbase|\\bcar\\b|car ?hotspot|my ?car)")
     val teslaBle = Regex("^S[0-9a-f]{16}[CDPR]$")
+    /**
+     * Meshtastic LoRa mesh radio (meshtastic/firmware). The node advertises the Meshtastic GATT service and, in the scan
+     * response, "Meshtastic_xxxx" (last two MAC bytes) unless the owner set a short name, then "<shortname>_xxxx"
+     * (src/main.cpp getDeviceName, src/BluetoothCommon.h MESH_SERVICE_UUID). Only the default name is a signature on
+     * its own: "Bob_ab3c" could be anything.
+     */
+    const val MESHTASTIC_UUID = "6ba1b218-15a8-461f-9fa8-5dcae273eafd"
+    val meshtasticName = Regex("^meshtastic_[0-9a-f]{4}$", RegexOption.IGNORE_CASE)
     // Word boundaries that treat digits and "_" as separators (unlike \b): "cam" must not be followed by a letter
     // (WyzeCam, IPCAM-1, Cam_2, BackyardCams, camera yes; Campbell, Camden, Cambridge, Camry no), and arlo / spy / nest /
     // hue / kasa must start a word (Charlotte, Despy, Ernest, Huerta are not gadgets; Google_Nest, MyArlo, Hue_Bridge are).

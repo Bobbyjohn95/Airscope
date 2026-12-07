@@ -93,6 +93,25 @@ fun main() {
     val tile = Classifier.classifyBle("c3:22:33:44:55:66", true, AdvParser.parse(ad(svcData(0xFEED, 1, 2))), db)
     check("Tile -> tracker", tile.category == Category.TRACKER && tile.bleType == Classifier.TILE)
 
+    // Meshtastic LoRa mesh node (meshtastic/firmware): service UUID 6ba1b218-15a8-461f-9fa8-5dcae273eafd in the advert,
+    // "Meshtastic_xxxx" (or "<shortname>_xxxx") in the scan response. Wire order is little-endian, so the bytes are reversed.
+    fun uuid128(u: String) = 0x07 to u.replace("-", "").chunked(2).map { it.toInt(16) }.reversed().let { l -> ByteArray(16) { l[it].toByte() } }
+    val meshSvc = Classifier.classifyBle("c6:22:33:44:55:66", false, AdvParser.parse(ad(uuid128(Patterns.MESHTASTIC_UUID), name("Meshtastic_ab3c"))), db)
+    check("Meshtastic service + default name -> mesh radio under Networks", meshSvc.category == Category.NETWORK && meshSvc.label == Classifier.MESH_RADIO &&
+        meshSvc.bleType == Classifier.MESH_RADIO && meshSvc.facts["Mesh radio"]?.startsWith("Meshtastic service advertised") == true && meshSvc.prio == 85, "${meshSvc.label} ${meshSvc.facts["Mesh radio"]}")
+    val meshNamed = Classifier.classifyBle("c6:22:33:44:55:67", false, AdvParser.parse(ad(uuid128(Patterns.MESHTASTIC_UUID), name("KCar_ab3c"))), db)
+    check("Meshtastic service with an owner's short name is still a mesh radio", meshNamed.label == Classifier.MESH_RADIO && meshNamed.prio == 85, meshNamed.label)
+    val meshNameOnly = Classifier.classifyBle("c6:22:33:44:55:68", false, AdvParser.parse(ad(name("Meshtastic_1F2E"))), db)
+    check("Default Meshtastic name alone -> mesh radio, weaker and said so", meshNameOnly.label == Classifier.MESH_RADIO && meshNameOnly.bleType == Classifier.MESH_RADIO &&
+        meshNameOnly.prio == 70 && meshNameOnly.facts["Mesh radio"]?.startsWith("Named in Meshtastic's default form") == true, "${meshNameOnly.label} ${meshNameOnly.facts["Mesh radio"]}")
+    val shortOnly = Classifier.classifyBle("c6:22:33:44:55:69", false, AdvParser.parse(ad(name("Bob_ab3c"))), db)
+    check("'<name>_xxxx' alone is not a mesh radio (could be anything)", shortOnly.label != Classifier.MESH_RADIO && shortOnly.bleType != Classifier.MESH_RADIO, shortOnly.label)
+    val meshLike = Classifier.classifyBle("c6:22:33:44:55:6a", false, AdvParser.parse(ad(name("Meshtastic_ab3cd"))), db)
+    check("Five hex digits is not the default form", meshLike.label != Classifier.MESH_RADIO, meshLike.label)
+    val otherSvc = Classifier.classifyBle("c6:22:33:44:55:6b", false, AdvParser.parse(ad(uuid128("6ba1b218-15a8-461f-9fa8-5dcae273eafe"))), db)
+    check("A different custom service is not a mesh radio", otherSvc.label != Classifier.MESH_RADIO, otherSvc.label)
+    check("A mesh radio is not a tracker", Classifier.MESH_RADIO !in Classifier.TRACKERS)
+
     val ib = IntArray(23).also { it[0] = 0x02; it[1] = 0x15; it[22] = 0xC5 } // measured power -59
     val ibeacon = Classifier.classifyBle("c4:22:33:44:55:66", true, AdvParser.parse(ad(mfr(0x004C, *ib))), db)
     check("iBeacon measured power -> ref -59", ibeacon.ref == -59 && ibeacon.label == "iBeacon", "${ibeacon.ref} ${ibeacon.label}")
@@ -906,7 +925,7 @@ fun main() {
             it.followM = 1500.0; it.addReading(-60, t1); it.presentSince = t0 // next to you for 20 min
         }
         val stranger = hotspot("02:15:b2:00:00:01"); val mine = hotspot("02:15:b2:00:00:02")
-        Heuristics.joinedBssid = "02:15:B2:00:00:02" // as Android reports it (upper case): matched case-insensitively
+        Heuristics.setJoined("02:15:B2:00:00:02", t1) // as Android reports it (upper case): matched case-insensitively
         Heuristics.score(stranger, listOf(stranger, mine), t1); Heuristics.score(mine, listOf(stranger, mine), t1)
         check("joined: a stranger's open hotspot that moves with you is HIGH", stranger.level == Level.HIGH &&
             stranger.flags.any { it.startsWith("Mobile hotspot nearby") } && stranger.flags.any { it.startsWith("Hotspot moving with you") }, "${stranger.score} ${stranger.flags}")
@@ -917,9 +936,24 @@ fun main() {
         val twin = Device("00:11:22:33:44:99", Kind.WIFI, t0).also { it.name = "AndroidWifi"; it.security = "[WPA2-PSK-CCMP][ESS]"; it.addReading(-60, t1) }
         Heuristics.score(mine, listOf(mine, twin), t1)
         check("joined: evil-twin check still runs on the joined network", mine.flags.any { it.startsWith("Same name as a secured network") } && mine.level == Level.HIGH, "${mine.score} ${mine.flags}")
-        Heuristics.joinedBssid = null
-        Heuristics.score(mine, listOf(mine), t1)
-        check("joined: after leaving the network the points come back", mine.level == Level.HIGH, "${mine.score}")
+        // Left the network (Wi-Fi dropped, or switched to mobile data): for a while it is still the network you were on
+        Heuristics.setJoined(null, t1)
+        Heuristics.score(mine, listOf(mine), t1 + 3 * 60_000)
+        check("joined: 3 min after leaving, still not a stranger's hotspot", mine.level < Level.HIGH &&
+            "The Wi-Fi network this phone was joined to until 3 min ago" in mine.flags && mine.flags.none { it.startsWith("Mobile hotspot nearby") || it.startsWith("Hotspot moving with you") }, "${mine.score} ${mine.flags}")
+        Heuristics.score(mine, listOf(mine), t1 + 20_000)
+        check("joined: just left reads 'moments ago'", "The Wi-Fi network this phone was joined to until moments ago" in mine.flags, "${mine.flags}")
+        Heuristics.score(stranger, listOf(stranger, mine), t1 + 3 * 60_000)
+        check("joined: the grace is for that one network only", stranger.level == Level.HIGH && stranger.flags.none { it.startsWith("The Wi-Fi network this phone was") }, "${stranger.flags}")
+        Heuristics.score(mine, listOf(mine), t1 + Heuristics.JOINED_GRACE_MS)
+        check("joined: after the grace the points come back", mine.level == Level.HIGH && mine.flags.none { it.startsWith("The Wi-Fi network this phone") }, "${mine.score} ${mine.flags}")
+        // Joining another network does not forget the grace of the one just left
+        Heuristics.setJoined("02:15:b2:00:00:02", t1 + 4 * 60_000); Heuristics.setJoined("aa:bb:cc:dd:ee:01", t1 + 5 * 60_000)
+        Heuristics.score(mine, listOf(mine), t1 + 6 * 60_000)
+        check("joined: switching to another network leaves the old one its grace", "The Wi-Fi network this phone was joined to until 1 min ago" in mine.flags, "${mine.flags}")
+        Heuristics.setJoined(null, t1 + 6 * 60_000)
+        Heuristics.score(mine, listOf(mine), t1 + 40 * 60_000)
+        check("joined: a later leave is the one that counts; long ago -> HIGH again", mine.level == Level.HIGH, "${mine.flags}")
     }
 
     // ---- LanParser: mDNS + SSDP announcements
@@ -1248,6 +1282,12 @@ fun main() {
         val clear = Trip.build(Trip.Input(t, t + 3 * 60_000, 800.0, listOf(row("HomeNet", Category.NETWORK, Kind.WIFI, days = 4, grade = 'A', fixed = true)), emptyList(), emptyList(), emptyList(), cameraAlerts = false))
         check("trip: quiet trip, camera alerts off", clear.text.contains("Followed you: nothing.") && clear.text.contains("Security: nothing to report.") && clear.text.contains("Mapped cameras: alerts were off") &&
             clear.headline == "3 min · 800 m · 1 device · nothing followed you", clear.headline)
+        val noMap = Trip.build(Trip.Input(t, t + 3 * 60_000, 800.0, listOf(row("HomeNet", Category.NETWORK, Kind.WIFI, days = 4, grade = 'A', fixed = true)), emptyList(), emptyList(), emptyList(), cameraMap = false))
+        check("trip: camera map never loaded -> cameras unknown, not 'no alert'", noMap.text.contains("Mapped cameras: unknown (the camera map could not be loaded") && !noMap.text.contains("within range of your track"), noMap.text)
+        val noMapNoGps = Trip.build(Trip.Input(t, t + 3 * 60_000, null, listOf(row("HomeNet", Category.NETWORK, Kind.WIFI, days = 4, grade = 'A', fixed = true)), emptyList(), emptyList(), emptyList(), cameraMap = false))
+        check("trip: no GPS wording wins over no map", noMapNoGps.text.contains("Mapped cameras: no alert (no GPS fix"), noMapNoGps.text)
+        val noMapOff = Trip.build(Trip.Input(t, t + 3 * 60_000, 800.0, emptyList(), emptyList(), emptyList(), emptyList(), cameraAlerts = false, cameraMap = false))
+        check("trip: alerts-off wording wins over no map", noMapOff.text.contains("Mapped cameras: alerts were off"), noMapOff.text)
         val crowd = (1..6).map { row("Phone $it", Category.PHONE, follow = 2500.0) }
         val bus = Trip.build(Trip.Input(t, t + 30 * 60_000, 50.0, crowd, emptyList(), emptyList(), emptyList(), live = true))
         check("trip: a crowd moving with you is not following", bus.text.contains("6 devices moved with you at once (a bus, train or group), which is not following") && bus.text.contains("Distance: you stayed put"), bus.text)

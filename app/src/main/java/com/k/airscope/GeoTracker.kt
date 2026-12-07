@@ -68,6 +68,8 @@ class GeoTracker {
     private var alprLat: Double? = null
     private var alprLon: Double? = null
     private var alprAt = 0L
+    /** Mapped-camera data for some area has been loaded at least once (download or cache); 0 cameras still counts as loaded. */
+    val alprLoaded: Boolean get() = alprAt > 0L
     private var alprFetching = false
     private var alprFailAt = 0L
     private var mapFetching = false

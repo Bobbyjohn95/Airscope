@@ -103,7 +103,7 @@ object Engine {
             .take(2000).toList()
         val places = tripPlaceMs.map { Trip.Stop(it.key, (it.value / 60_000L).toInt()) }.filter { it.minutes >= 1 }
         return Trip.Input(start, now, odometer.distanceOrNull, rows, secLog.snapshot, ArrayList(tripCameras), places, live,
-            cameraAlerts = alprOn, heard = heard.size)
+            cameraAlerts = alprOn, cameraMap = geo.alprLoaded, heard = heard.size)
     }
 
     /** Engine thread: the report for the session so far (while scanning) or the finished one. */

@@ -104,12 +104,12 @@ class ScanService : Service() {
             } catch (_: Exception) { null }
             // "02:00:00:00:00:00" is Android's stand-in when the address is withheld from the app: then it is simply unknown
             val clean = bssid?.lowercase(java.util.Locale.US)?.takeIf { it.length == 17 && it != "02:00:00:00:00:00" }
-            if (clean != null) { bssidFrom = network; Heuristics.joinedBssid = clean }
-            else if (bssidFrom == network) { bssidFrom = null; Heuristics.joinedBssid = null }
+            if (clean != null) { bssidFrom = network; Heuristics.setJoined(clean) }
+            else if (bssidFrom == network) { bssidFrom = null; Heuristics.setJoined(null) }
         }
         override fun onLost(network: android.net.Network) {
             val lostAt = System.currentTimeMillis()
-            if (bssidFrom == network) { bssidFrom = null; Heuristics.joinedBssid = null }
+            if (bssidFrom == network) { bssidFrom = null; Heuristics.setJoined(null) }
             // Switching to another Wi-Fi network also fires onLost: wait 5 s and only count a drop with no replacement
             Engine.handler.postDelayed({ if (available < lostAt) Engine.onWifiLost() }, 5_000)
         }
@@ -223,7 +223,7 @@ class ScanService : Service() {
         if (Engine.running) cleanup()
         try { netCallback?.let { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) } } catch (_: Exception) { }
         netCallback = null
-        Heuristics.joinedBssid = null
+        Heuristics.setJoined(null)
         super.onDestroy()
         // Scanning stopped: an update that was waiting for that can install now (unless you're looking at the app).
         Updater.installPendingAsync(applicationContext)

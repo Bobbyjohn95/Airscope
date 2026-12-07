@@ -11,8 +11,27 @@ object Heuristics {
     @Volatile var myLon: Double? = null
     /** BSSID (lowercase) of the Wi-Fi access point this phone is joined to, null when none or withheld; set by the scan service. */
     @Volatile var joinedBssid: String? = null
+        private set
+    /** The network left most recently and when: it keeps its "joined" reading for JOINED_GRACE_MS (a drop-out is not a stranger). */
+    @Volatile private var leftBssid: String? = null
+    @Volatile private var leftAt = 0L
 
     const val PERSIST_MS = 10 * 60_000L
+    const val JOINED_GRACE_MS = 15 * 60_000L
+
+    /** Called by the scan service when the joined network changes (null = none, or the address is withheld). */
+    fun setJoined(bssid: String?, now: Long = System.currentTimeMillis()) {
+        val old = joinedBssid
+        if (old != null && !old.equals(bssid, ignoreCase = true)) { leftBssid = old; leftAt = now }
+        joinedBssid = bssid
+    }
+
+    /** Minutes since this access point stopped being the joined one, or null if it is joined now / was never joined / left too long ago. */
+    private fun leftMinutes(d: Device, now: Long): Long? {
+        val left = leftBssid ?: return null
+        if (!d.id.equals(left, ignoreCase = true) || now - leftAt >= JOINED_GRACE_MS) return null
+        return ((now - leftAt) / 60_000L).coerceAtLeast(0)
+    }
 
     fun securityLabel(caps: String): String = when {
         caps.contains("WEP") -> "WEP"
@@ -46,9 +65,14 @@ object Heuristics {
 
         // The access point you chose to join (a friend's hotspot, the car's Wi-Fi) is not a stranger that keeps near you:
         // what the network IS (open, WEP, an evil twin) still counts; how long it has been next to you does not.
-        val joined = d.kind == Kind.WIFI && d.id.equals(joinedBssid, ignoreCase = true)
+        // The same goes for the one you were on until a few minutes ago: Wi-Fi drops and comes back, and a network that was
+        // yours at the last traffic light did not turn into a stranger's hotspot in between.
+        val joinedNow = d.kind == Kind.WIFI && d.id.equals(joinedBssid, ignoreCase = true)
+        val leftMin = if (d.kind == Kind.WIFI && !joinedNow) leftMinutes(d, now) else null
+        val joined = joinedNow || leftMin != null
         if (d.kind == Kind.WIFI) {
-            if (joined) f += "The Wi-Fi network this phone is joined to"
+            if (joinedNow) f += "The Wi-Fi network this phone is joined to"
+            else if (leftMin != null) f += "The Wi-Fi network this phone was joined to until " + (if (leftMin < 1) "moments ago" else "$leftMin min ago")
             when (securityLabel(d.security)) {
                 "WEP" -> { s += 20; f += "WEP encryption (broken)" }
                 "OPEN" -> { s += 15; f += "Open network (no encryption)" }

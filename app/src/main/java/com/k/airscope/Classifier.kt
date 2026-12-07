@@ -37,6 +37,9 @@ object Classifier {
 
     val TRACKERS = setOf(FINDMY_SEPARATED, FINDHUB_SEPARATED, FINDHUB, TILE, SMARTTAG, CHIPOLO, DULT)
 
+    /** A LoRa mesh radio (Meshtastic node): a radio someone carries or mounts, not a tracker and not a phone. */
+    const val MESH_RADIO = "Meshtastic mesh radio (LoRa)"
+
     /** Apple proximity-pairing model IDs (public reverse-engineering of Apple Continuity). */
     private val APPLE_AUDIO = mapOf(
         0x0220 to "AirPods", 0x0F20 to "AirPods (2nd gen)", 0x1320 to "AirPods (3rd gen)",
@@ -219,6 +222,13 @@ object Classifier {
             }
         }
 
+        // --- Mesh radios: a Meshtastic node advertises its GATT service (and usually its default name, see below)
+        if (adv.uuid128.any { it.equals(Patterns.MESHTASTIC_UUID, ignoreCase = true) }) {
+            c.bleType = MESH_RADIO
+            c.facts["Mesh radio"] = "Meshtastic service advertised (LoRa mesh node; the phone app pairs over this)"
+            c.set(Category.NETWORK, MESH_RADIO, 85)
+        }
+
         // --- Other well-known protocols
         adv.mfr[0x0006]?.let { d ->
             when (d.firstOrNull()?.toInt()) {
@@ -245,6 +255,11 @@ object Classifier {
         if (name.isNotEmpty()) {
             when {
                 Patterns.teslaBle.matches(name) -> c.set(Category.VEHICLE, "Tesla vehicle (phone key)", 66)
+                Patterns.meshtasticName.matches(name) -> {
+                    // The firmware's default name; the service UUID (above) is the stronger evidence when it is in the advert
+                    if (c.bleType != MESH_RADIO) { c.bleType = MESH_RADIO; c.facts["Mesh radio"] = "Named in Meshtastic's default form (Meshtastic_xxxx)" }
+                    c.set(Category.NETWORK, MESH_RADIO, 70)
+                }
                 Patterns.droneName.containsMatchIn(name) -> c.set(Category.DRONE, withVendor(c.vendor, "drone / controller"), 55)
                 Patterns.vehicleName.containsMatchIn(name) -> c.set(Category.VEHICLE, "Vehicle / car accessory", 50)
                 Patterns.wearableName.containsMatchIn(name) -> c.set(Category.WEARABLE, withVendor(c.vendor, wearableKind(name)), 50)
