@@ -34,6 +34,11 @@ VEHICLE_NAME = _rx(r"(tesla|chevrolet|chevy|\bgmc\b|buick|cadillac|(?<![a-z])for
 _CAM = r"cam(era|s)?(?![a-z])|camhi"
 CAMERA_IOT_NAME = _rx(r"(" + _CAM + r"|ipc|dvr|nvr|wyze|v380|tuya|smartlife|esp[_-]|blink|(?<![a-z])arlo|myarlo|^ring|yi[-_]|xmeye|jxl|(?<![a-z])spy|spycam|hidvr|hikvision|dahua|reolink|eufy|tapo|(?<![a-z])kasa(?![a-z])|govee|(?<![a-z])hue(?![a-z])|huebridge|philips.?hue|switchbot|meross|(^|[^a-z])wiz([^a-z]|$)|\bled\b|bulb|plug|\block\b|roku|chromecast|echo|fire ?tv|sonos|printer|\bhp-|epson|canon|brother|\btv\b|bravia|vizio|(?<![a-z])nest|googlenest|ecobee|doorbell|thermostat|sensor)")
 DRONE_NAME = _rx(r"(dji|mavic|tello|skydio|anafi|autel|\bspark-|phantom|fpv|\bmini \d|avata)")
+# Meshtastic LoRa mesh node (meshtastic/firmware src/BluetoothCommon.h, src/main.cpp getDeviceName): the GATT service is
+# advertised; the scan-response name is "Meshtastic_xxxx" unless the owner set a short name ("<shortname>_xxxx").
+MESHTASTIC_UUID = "6ba1b218-15a8-461f-9fa8-5dcae273eafd"
+MESHTASTIC_NAME = _rx(r"^meshtastic_[0-9a-f]{4}$")
+MESH_RADIO = "Meshtastic mesh radio (LoRa)"
 HOTSPOT_NAME = _rx(r"(iphone|android|galaxy|pixel|hotspot|moto|oneplus|redmi|'s phone|^direct-.*android)")
 FLEET_ROUTER_SSID = _rx(r"^(IBR\d{3,4}|R\d{3,4}|AER\d{4}|E\d{3,4}|CBA\d{3,4})(LP\w*)?-[0-9a-f]{3}$")
 
@@ -579,7 +584,7 @@ APPLE_AUDIO = {0x0220: "AirPods", 0x0F20: "AirPods (2nd gen)", 0x1320: "AirPods 
 
 
 def classify_ble(addr: str, name: Optional[str], mfr: Dict[int, bytes], uuid16: set, svc_data: Dict[int, bytes], db: VendorDb,
-                 random_addr: Optional[bool] = None) -> Classification:
+                 random_addr: Optional[bool] = None, uuid128: Optional[set] = None) -> Classification:
     c = Classification()
     companies = [db.company(k) for k in mfr if db.company(k)]
     random = random_addr if random_addr is not None else is_randomized_mac(addr)
@@ -681,9 +686,18 @@ def classify_ble(addr: str, name: Optional[str], mfr: Dict[int, bytes], uuid16: 
     ms = mfr.get(0x0006)
     if ms is not None:
         c.set("PHONE", "Windows PC (Connected Devices)", 68)
+    if any(u.lower() == MESHTASTIC_UUID for u in (uuid128 or ())):
+        c.ble_type = MESH_RADIO
+        c.facts["Mesh radio"] = "Meshtastic service advertised (LoRa mesh node; the phone app pairs over this)"
+        c.set("NETWORK", MESH_RADIO, 85)
 
     if n:
-        if DRONE_NAME.search(n):
+        if MESHTASTIC_NAME.match(n):
+            if c.ble_type != MESH_RADIO:
+                c.ble_type = MESH_RADIO
+                c.facts["Mesh radio"] = "Named in Meshtastic's default form (Meshtastic_xxxx)"
+            c.set("NETWORK", MESH_RADIO, 70)
+        elif DRONE_NAME.search(n):
             c.set("DRONE", _with_vendor(c.vendor, "drone / controller"), 55)
         elif VEHICLE_NAME.search(n):
             c.set("VEHICLE", "Vehicle / car accessory", 50)

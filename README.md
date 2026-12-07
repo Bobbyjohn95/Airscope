@@ -4,6 +4,24 @@ A personal signal-observation app for the Pixel 8 Pro (Android 10+, GrapheneOS-f
 It **only listens**. It reads Wi-Fi beacons and Bluetooth LE advertisements that devices already
 broadcast. It never connects to, jams, deauths or transmits to anything.
 
+## What's new in v3.2: mesh radios get a name, and two things the app now says more honestly
+- **Meshtastic radios are named as what they are.** A LoRa mesh node (a T-Beam, Heltec, RAK or similar board running
+  Meshtastic) used to show up as an "Espressif IoT device" or an unknown Bluetooth device. The firmware advertises its
+  own Bluetooth service and, by default, a name like `Meshtastic_ab3c`; AirScope now recognises both (verified against
+  the meshtastic/firmware source) and lists the node as "Meshtastic mesh radio (LoRa)" under Networks & other, with a
+  detail line saying which of the two it saw. A node whose owner gave it a short name is still recognised by its
+  service; a name like `Bob_ab3c` on its own is not called a radio, because it could be anything. Searching
+  "meshtastic" finds them. No new category or radar wedge: it is a radio someone carries or mounts, not a tracker.
+- **The Wi-Fi network you just left is not suddenly a stranger's hotspot.** When the phone drops off a network it was
+  joined to (Wi-Fi fell back to mobile data, or you switched networks), that network kept scoring "mobile hotspot
+  nearby" and "moving with you" within seconds, which is how a friend's hotspot or the car's Wi-Fi went HIGH on a
+  drive. For 15 minutes after leaving it now keeps its joined reading, noted as "the Wi-Fi network this phone was
+  joined to until N min ago"; what the network is (open, WEP, an evil twin of a known name) still counts as before.
+- **The trip report says "unknown" when the camera map never loaded.** It used to read "Mapped cameras: no alert within
+  range of your track" even on a trip where the camera data could not be downloaded at all, which is not the same
+  thing. Now that case reads "unknown (the camera map could not be loaded during this trip, so nothing was checked)".
+  Alerts-off and no-GPS trips keep their own wording.
+
 ## What's new in v3.1.1: build pipeline brought up to date (nothing changes in the app)
 - The GitHub Actions steps that compile, test, emulator-check and publish each build were moved to their current
   major versions (they had been flagged as deprecated on every run). The build steps, the signing key, the emulator

@@ -218,6 +218,7 @@ class BleAdvert:
         self.rssi = rssi
         self.mfr = mfr
         self.uuid16 = {_uuid16(u) for u in uuids if _uuid16(u) is not None}
+        self.uuid128 = {u.lower() for u in uuids if _uuid16(u) is None}
         self.svc_data = {_uuid16(k): v for k, v in svc_data.items() if _uuid16(k) is not None}
 
 

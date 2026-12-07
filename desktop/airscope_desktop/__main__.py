@@ -104,7 +104,7 @@ class Scanner:
             if adv.name:
                 d.name = adv.name
             if d.readings == 0 or d.readings % 30 == 0:
-                core.apply(d, core.classify_ble(adv.addr, adv.name, adv.mfr, adv.uuid16, adv.svc_data, self.db))
+                core.apply(d, core.classify_ble(adv.addr, adv.name, adv.mfr, adv.uuid16, adv.svc_data, self.db, uuid128=adv.uuid128))
             d.add_reading(adv.rssi, now)
 
     def ble_loop(self) -> None:
