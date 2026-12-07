@@ -425,8 +425,11 @@ if not w: print('  joined network: AndroidWifi not in the HUD list (skipped)')
 else:
     x = w[0]; fl = x.get('flags', [])
     joined = any(f.startswith('The Wi-Fi network this phone is joined to') for f in fl)
+    # v3.2: a network left minutes ago keeps its joined reading for 15 min (the emulator's Wi-Fi drops now and then)
+    left = any(f.startswith('The Wi-Fi network this phone was joined to until') for f in fl)
     following = any(f.startswith('Hotspot moving with you') or f.startswith('Mobile hotspot nearby') for f in fl)
-    print('  joined network: AndroidWifi', x.get('level'), 'joined' if joined else 'NOT marked as joined', '(still scored as following)' if following else '', fl)
+    state = 'joined' if joined else ('left recently (grace)' if left else 'NOT marked as joined')
+    print('  joined network: AndroidWifi', x.get('level'), state, '(still scored as following)' if following else '', fl)
 PY
 else
   note "  (no HUD URL shown: emulator Wi-Fi may be off)"
