@@ -43,6 +43,13 @@ the project log (and `docs/coworker-history.md` for the old ones), not here.
 - **Car keys and cars:** BLE key-fob / phone-as-key beacons (Tesla, BMW, etc.) -> "car nearby" instead of "unknown".
 - Each with a signature test and a cited source; `Signatures.kt` + desktop `core.py` kept in step. Size: ~400 lines
   over three or four runs, one class per release if that reads better.
+  *Status (2026-12-07): drones (Remote ID over BLE 0xFFFA and Wi-Fi beacons, DJI DroneID), trackers (Find My, Find Hub,
+  SmartTag, Tile, Chipolo, DULT, all joined to following-you) and Tesla phone keys were already in the app when this
+  item was written. Mesh radios are built on branch `v32-mesh-radios` (Meshtastic service UUID + default name, verified
+  in meshtastic/firmware; opus review fixed a blocker; riding along: a 15-min grace for a Wi-Fi network just left, and
+  "unknown" in the trip card when no camera data existed). First emulator run hit the known Search-dialog ANR; the
+  re-proving push got no CI run in 20 min, so it merges once a run is green. Other car keys (CCC digital key, BMW etc.)
+  have no citable passive signature, so they stay parked.*
 
 ### 4. v3.3 — Personality: a voice and a look of its own
 - **Status line with character:** one honest sentence at the top that says what the radar thinks right now ("Quiet
