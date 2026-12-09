@@ -89,7 +89,7 @@ object Engine {
         private set
 
     /** Engine thread: forget this session's trip so far (a fix from before the session must not count as its start). */
-    private fun resetTrip() { odometer.reset(); tripPlaceMs.clear(); tripCameras.clear(); lastTickAt = 0L; odoNanos = geo.fixNanos; tripMovedM = null }
+    private fun resetTrip() { odometer.reset(); tripPlaceMs.clear(); tripCameras.clear(); lastTickAt = 0L; odoNanos = geo.fixNanos; tripMovedM = null; hereName = null }
 
     private fun tripInput(now: Long, live: Boolean): Trip.Input {
         val start = store.sessionStart

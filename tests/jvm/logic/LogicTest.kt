@@ -1310,50 +1310,58 @@ fun main() {
 
     // ---- status line: one honest sentence at the top of the screen
     run {
-        fun it(cat: Category, kind: Kind = Kind.BLE, level: Level = Level.LOW, tags: List<String> = emptyList(), follow: Double = 0.0,
-               dist: Double = 20.0, yours: Boolean = false, inRadius: Boolean = true, hotspot: Boolean = false) =
-            StatusLine.Item(kind, cat, level, tags, follow, dist, yours, inRadius, hotspot)
-        fun facts(items: List<StatusLine.Item>, env: Env = Env.INDOOR, fix: Boolean = true, place: String? = null, moved: Double? = 1200.0, scanning: Boolean = true) =
-            StatusLine.Facts(scanning, items, env, fix, place, moved)
-        val phones = (1..4).map { it(Category.PHONE) }
+        fun item(cat: Category, kind: Kind = Kind.BLE, level: Level = Level.LOW, tags: List<String> = emptyList(), follow: Double = 0.0,
+                 dist: Double = 20.0, yours: Boolean = false, inRadius: Boolean = true, hotspot: Boolean = false, tracker: Boolean = false, camera: Boolean = kind == Kind.MAP) =
+            StatusLine.Item(kind, cat, level, tags, follow, dist, yours, inRadius, hotspot, tracker, camera)
+        fun facts(items: List<StatusLine.Item>, env: Env = Env.INDOOR, fix: Boolean = true, place: String? = null, moved: Double? = 5000.0, scanning: Boolean = true, known: Boolean = true) =
+            StatusLine.Facts(scanning, items, env, fix, place, moved, known)
+        val phones = (1..4).map { item(Category.PHONE) }
         val idle = StatusLine.build(facts(phones, scanning = false))
         check("status: idle says it is not listening", idle.text == StatusLine.idle().text && idle.text.startsWith("Not listening") && idle.tone == StatusLine.Tone.CALM, idle.text)
-        val empty = StatusLine.build(facts(emptyList(), moved = null, fix = false))
-        check("status: nothing heard yet", empty.text == "Indoors: listening, nothing heard yet." && empty.tone == StatusLine.Tone.CALM, empty.text)
+        val empty = StatusLine.build(facts(emptyList(), moved = null, fix = false, known = false))
+        check("status: nothing heard yet, no setting claimed without a fix", empty.text == "Listening: nothing heard yet.", empty.text)
         val quiet = StatusLine.build(facts(phones))
-        check("status: quiet indoors, nothing following", quiet.text == "Indoors, quiet: 4 devices, nothing following you." && quiet.tone == StatusLine.Tone.CALM, quiet.text)
-        val young = StatusLine.build(facts(phones, moved = 120.0))
-        check("status: a young judgement says so far", young.text.endsWith("nothing following you so far."), young.text)
-        val noGps = StatusLine.build(facts(phones, fix = false, moved = null))
-        check("status: no GPS = following can't be judged", noGps.text.endsWith("no GPS, so following can't be judged."), noGps.text)
-        val one = StatusLine.build(facts(listOf(it(Category.PHONE)), env = Env.OPEN))
-        check("status: singular device", one.text == "Outside, quiet: 1 device, nothing following you.", one.text)
-        val busy = (1..23).map { it(Category.PHONE) }
-        val cams = listOf(it(Category.POLICE, Kind.MAP, dist = 120.0), it(Category.POLICE, Kind.MAP, dist = 480.0), it(Category.POLICE, Kind.MAP, dist = 2500.0))
+        check("status: quiet indoors, nothing flagged", quiet.text == "Indoors, quiet: 4 devices; nothing flagged as following you." && quiet.tone == StatusLine.Tone.CALM, quiet.text)
+        val young = StatusLine.build(facts(phones, moved = 1200.0))
+        check("status: under 2 km covered the all-clear says so far (the engine needs 3 sightings 1.5 km apart)", young.text.endsWith("nothing following you so far."), young.text)
+        val noGps = StatusLine.build(facts(phones, fix = false, moved = null, known = false))
+        check("status: no GPS = no setting claimed and following can't be judged", noGps.text == "Listening, quiet: 4 devices; no GPS, so following can't be judged.", noGps.text)
+        val manual = StatusLine.build(facts(phones, env = Env.CAR, known = false))
+        check("status: a hand-picked distance model is not announced as a setting", manual.text.startsWith("Listening, quiet"), manual.text)
+        val one = StatusLine.build(facts(listOf(item(Category.PHONE)), env = Env.OPEN))
+        check("status: singular device", one.text == "Outside, quiet: 1 device; nothing flagged as following you.", one.text)
+        val busy = (1..23).map { item(Category.PHONE) }
+        val cams = listOf(item(Category.POLICE, Kind.MAP, dist = 120.0), item(Category.POLICE, Kind.MAP, dist = 480.0), item(Category.POLICE, Kind.MAP, dist = 2500.0))
         val road = StatusLine.build(facts(busy + cams, env = Env.CAR))
         check("status: on the road counts mapped cameras within 500 m, not mapped rows as devices",
-            road.text == "On the road, busy: 23 devices, 2 cameras within 500 m, nothing following you." && road.tone == StatusLine.Tone.WATCH, road.text)
+            road.text == "On the road, busy: 23 devices; 2 cameras within 500 m; nothing flagged as following you." && road.tone == StatusLine.Tone.WATCH, road.text)
         val oneCam = StatusLine.build(facts(busy + cams.take(1), env = Env.CAR))
         check("status: a single camera", oneCam.text.contains("a camera within 500 m"), oneCam.text)
-        val crowd = (1..45).map { it(Category.PHONE) }
+        val shots = StatusLine.build(facts(busy + item(Category.POLICE, Kind.MAP, dist = 100.0, camera = false), env = Env.CAR))
+        check("status: a mapped gunshot detector is not called a camera", !shots.text.contains("camera") && shots.tone == StatusLine.Tone.CALM, shots.text)
+        val emptyCam = StatusLine.build(facts(cams.take(1), env = Env.CAR))
+        check("status: nothing heard yet still mentions a camera", emptyCam.text == "On the road: nothing heard yet; a camera within 500 m." && emptyCam.tone == StatusLine.Tone.WATCH, emptyCam.text)
+        val crowd = (1..45).map { item(Category.PHONE) }
         val home = StatusLine.build(facts(crowd, place = "Home"))
-        check("status: a marked place names itself; 40+ is crowded", home.text == "At Home, crowded: 45 devices, nothing following you.", home.text)
-        val follow = StatusLine.build(facts(phones + it(Category.PHONE, tags = listOf("following"))))
-        check("status: following is red and replaces the all-clear", follow.text == "Indoors, quiet: 5 devices, one device is following you." && follow.tone == StatusLine.Tone.ALERT, follow.text)
-        val yours = StatusLine.build(facts(phones + it(Category.TRACKER, tags = listOf("following"), follow = 3000.0, yours = true)))
-        check("status: your own gear never alerts", yours.text.endsWith("nothing following you.") && yours.tone == StatusLine.Tone.CALM, yours.text)
-        val tool = StatusLine.build(facts(phones + it(Category.NETWORK, Kind.WIFI, Level.HIGH, listOf("attack-tool")) + it(Category.NETWORK, Kind.WIFI, Level.HIGH, listOf("evil-twin")) + it(Category.PHONE, tags = listOf("following"))))
-        check("status: at most two alerts, worst first", tool.text == "Indoors, quiet: 7 devices, one device is following you, an attack tool is in range." && tool.tone == StatusLine.Tone.ALERT, tool.text)
-        val rider = StatusLine.build(facts(phones + it(Category.TRACKER, follow = 1500.0), env = Env.CAR))
-        check("status: a tracker riding along is amber with its distance", rider.text == "On the road, quiet: 5 devices, a tracker has ridden along for 1.5 km." && rider.tone == StatusLine.Tone.WATCH, rider.text)
-        val near = StatusLine.build(facts(phones + it(Category.TRACKER, follow = 200.0)))
-        check("status: a tracker that has not ridden 400 m is not mentioned", near.text.endsWith("nothing following you."), near.text)
-        val hot = StatusLine.build(facts(phones + it(Category.NETWORK, Kind.WIFI, Level.MEDIUM, follow = 900.0, hotspot = true), env = Env.CAR))
+        check("status: a marked place names itself; 40+ is crowded", home.text == "At Home, crowded: 45 devices; nothing flagged as following you.", home.text)
+        val follow = StatusLine.build(facts(phones + item(Category.PHONE, tags = listOf("following"))))
+        check("status: following is red and replaces the all-clear", follow.text == "Indoors, quiet: 5 devices; one device is following you." && follow.tone == StatusLine.Tone.ALERT, follow.text)
+        val yours = StatusLine.build(facts(phones + item(Category.TRACKER, follow = 3000.0, yours = true, tracker = true) + item(Category.NETWORK, Kind.WIFI, yours = true, hotspot = true), env = Env.CAR))
+        check("status: your own tracker and hotspot never alert", yours.text.endsWith("nothing flagged as following you.") && yours.tone == StatusLine.Tone.CALM, yours.text)
+        val tool = StatusLine.build(facts(phones + item(Category.NETWORK, Kind.WIFI, Level.HIGH, listOf("attack-tool")) + item(Category.NETWORK, Kind.WIFI, Level.HIGH, listOf("evil-twin")) + item(Category.PHONE, tags = listOf("following"))))
+        check("status: two alerts shown, worst first, the rest counted", tool.text == "Indoors, quiet: 7 devices; one device is following you; an attack tool is in range and 1 more." && tool.tone == StatusLine.Tone.ALERT, tool.text)
+        val rider = StatusLine.build(facts(phones + item(Category.TRACKER, follow = 1500.0, tracker = true), env = Env.CAR))
+        check("status: a tracker riding along is amber with its distance", rider.text == "On the road, quiet: 5 devices; a tracker has ridden along for 1.5 km." && rider.tone == StatusLine.Tone.WATCH, rider.text)
+        val nearOwner = StatusLine.build(facts(phones + item(Category.TRACKER, follow = 9000.0, tracker = false), env = Env.CAR))
+        check("status: an Apple device near its owner (a passenger's) is not a tracker riding along", nearOwner.text.endsWith("nothing flagged as following you.") && nearOwner.tone == StatusLine.Tone.CALM, nearOwner.text)
+        val near = StatusLine.build(facts(phones + item(Category.TRACKER, follow = 200.0, tracker = true)))
+        check("status: a tracker that has not ridden 400 m is not mentioned", near.text.endsWith("nothing flagged as following you."), near.text)
+        val hot = StatusLine.build(facts(phones + item(Category.NETWORK, Kind.WIFI, Level.MEDIUM, hotspot = true), env = Env.CAR))
         check("status: a hotspot moving with you", hot.text.contains("a hotspot is moving with you") && hot.tone == StatusLine.Tone.WATCH, hot.text)
-        val out = StatusLine.build(facts(phones + (1..30).map { it(Category.PHONE, inRadius = false) }))
+        val out = StatusLine.build(facts(phones + (1..30).map { item(Category.PHONE, inRadius = false) }))
         check("status: devices outside the scan radius are not counted", out.text.startsWith("Indoors, quiet: 4 devices"), out.text)
-        val both = StatusLine.build(facts(busy + cams.take(1) + it(Category.PHONE, tags = listOf("following")), env = Env.CAR))
-        check("status: an alert plus a camera, no all-clear", both.text == "On the road, busy: 24 devices, one device is following you, a camera within 500 m." && both.tone == StatusLine.Tone.ALERT, both.text)
+        val both = StatusLine.build(facts(busy + cams.take(1) + item(Category.PHONE, tags = listOf("following")), env = Env.CAR))
+        check("status: an alert plus a camera, no all-clear", both.text == "On the road, busy: 24 devices; one device is following you; a camera within 500 m." && both.tone == StatusLine.Tone.ALERT, both.text)
     }
 
     println(if (failures == 0) "ALL LOGIC TESTS PASSED" else "$failures FAILURE(S)")

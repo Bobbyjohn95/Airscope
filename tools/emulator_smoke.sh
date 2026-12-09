@@ -243,7 +243,7 @@ fi
 # v3.3 status line: the one sentence at the top ("On the road, busy: 23 devices, ..."). Any dump that caught it counts.
 VOICE=""
 for f in "$OUT"/0[3-5]-*.txt; do
-  v=$(grep -oE "(At [^,:]+|On the road|Outside|Indoors)(, (quiet|busy|crowded))?: [^\n]*" "$f" 2>/dev/null | head -1)
+  v=$(grep -oE "(At [^,:]+|On the road|Outside|Indoors|Listening)(, (quiet|busy|crowded))?: [^\"<]*" "$f" 2>/dev/null | head -1)
   if [ -n "$v" ]; then VOICE="$v ($(basename "$f" .txt))"; break; fi
 done
 if [ -n "$VOICE" ]; then note "  status line ✓ $VOICE"; else note "  status line not in any UI dump (dumps are flaky; check the screenshots)"; fi

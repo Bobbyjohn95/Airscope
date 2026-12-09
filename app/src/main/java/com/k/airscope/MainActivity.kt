@@ -998,8 +998,8 @@ class MainActivity : Activity() {
 
         val line = StatusLine.build(StatusLine.Facts(s.scanning, s.devices.map {
             StatusLine.Item(it.kind, it.category, it.level, it.secTags, it.followM, it.dist, it.trusted || it.priority < 0, it.inRadius,
-                it.kind == Kind.WIFI && it.flags.any { f -> f.startsWith("Hotspot moving with you") })
-        }, s.env, s.hasFix, Engine.hereName, Engine.tripMovedM))
+                it.kind == Kind.WIFI && it.flags.any { f -> f.startsWith("Hotspot moving with you") }, it.bleTracker, it.kind == Kind.MAP && it.mapType != "gunshot_detector")
+        }, s.env, s.hasFix, Engine.hereName, Engine.tripMovedM, settingKnown = Engine.envAuto && s.hasFix))
         setIfChanged(voice, line.text)
         voice.setTextColor(when (line.tone) { StatusLine.Tone.ALERT -> Ui.RED; StatusLine.Tone.WATCH -> Ui.AMBER; StatusLine.Tone.CALM -> Ui.CYAN })
 

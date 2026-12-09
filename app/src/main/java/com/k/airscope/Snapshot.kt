@@ -55,6 +55,10 @@ class DeviceView(
     val owner: String = "",
     /** Security tags: attack-tool, evil-twin, weak-wifi, following (empty = nothing to report). */
     val secTags: List<String> = emptyList(),
+    /** A separated/stand-alone BLE tracker type (the kinds the app alerts on), not a phone near its owner. */
+    val bleTracker: Boolean = false,
+    /** For mapped rows: "ALPR" or "gunshot_detector". */
+    val mapType: String = "",
 ) {
     /** "↻3" when it came back this session, else "". */
     val againMark: String get() = if (sightings >= 2) "↻$sightings" else ""
@@ -153,7 +157,7 @@ class Snapshot(
                 dist = est.meters, lo = est.lo, hi = est.hi, distSrc = est.source, score = d.score, level = d.level,
                 flags = d.flags, facts = facts,
                 ageSec = (now - d.firstSeen) / 1000, lastSec = (now - d.lastSeen) / 1000, trusted = d.trusted,
-                inRadius = d.inRadius, priority = d.priority,
+                inRadius = d.inRadius, priority = d.priority, bleTracker = d.bleType in Classifier.TRACKERS,
                 searchText = (listOf(d.id, d.name, d.vendor, d.label, d.category.label, d.category.short, d.bleType, d.owner) + d.aliases + d.secTags + d.facts.values + d.flags)
                     .joinToString("\n").lowercase(java.util.Locale.US),
                 angle = hashAngle(d.key), bearing = bearing, lat = lat, lon = lon, errM = err,
@@ -184,7 +188,7 @@ class Snapshot(
                 flags = listOf("Mapped ${a.kindLabel()} ${fmtDistUnit(h.dist)} ${Geo.cardinal(h.bearing)}"),
                 facts = facts, ageSec = 0, lastSec = 0, trusted = false,
                 angle = h.bearing.toFloat(), bearing = h.bearing.toFloat(), lat = a.lat, lon = a.lon, errM = 5.0,
-                spots = 0, spreadM = 0.0,
+                spots = 0, spreadM = 0.0, mapType = a.type,
             )
         }
     }
