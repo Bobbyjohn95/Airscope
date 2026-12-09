@@ -82,9 +82,14 @@ object Engine {
     private val tripCameras = ArrayList<Trip.Camera>()
     private var lastTickAt = 0L
     private var odoNanos = 0L
+    /** For the status line (UI thread reads): the marked place you are at right now, and metres covered this session. */
+    @Volatile var hereName: String? = null
+        private set
+    @Volatile var tripMovedM: Double? = null
+        private set
 
     /** Engine thread: forget this session's trip so far (a fix from before the session must not count as its start). */
-    private fun resetTrip() { odometer.reset(); tripPlaceMs.clear(); tripCameras.clear(); lastTickAt = 0L; odoNanos = geo.fixNanos }
+    private fun resetTrip() { odometer.reset(); tripPlaceMs.clear(); tripCameras.clear(); lastTickAt = 0L; odoNanos = geo.fixNanos; tripMovedM = null }
 
     private fun tripInput(now: Long, live: Boolean): Trip.Input {
         val start = store.sessionStart
@@ -356,10 +361,12 @@ object Engine {
             refreshSession(now)
             store.linkRotated(now) // same device under a new random address: keep its history in one place
             val here = places.at(geo.lat, geo.lon)
+            hereName = here?.name
             for (d in places.learn(here, store.active(now), now)) store.log("PLACE", "${d.displayName()} [${d.id}]: ${d.placeNote}", now)
             if (here != null && lastTickAt > 0) tripPlaceMs[here.name] = (tripPlaceMs[here.name] ?: 0L) + (now - lastTickAt).coerceIn(0L, 5_000L)
             lastTickAt = now
             geo.lat?.let { la -> geo.lon?.let { lo -> if (geo.fixNanos != odoNanos) { odoNanos = geo.fixNanos; odometer.add(la, lo, geo.accuracy) } } }
+            tripMovedM = odometer.distanceOrNull
             if (now - lastSpamCheck > 3_000) { lastSpamCheck = now; bleSpam.check(now) { store.devices[it] }?.let { securityEvent("BLE-SPAM", it, now) } }
             if (store.choicesChanged) { store.choicesChanged = false; Prefs.savePriorities(app, store.priorities); Prefs.saveTrusted(app, store.trustedKeys) }
             matchLanNames(now)

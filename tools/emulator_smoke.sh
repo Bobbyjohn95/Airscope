@@ -240,6 +240,14 @@ else
   note "  highway NOT detected: $(cat "$OUT/04-highway-mid.txt" "$OUT/05-highway.txt" | grep -E 'GPS|auto' | head -1)"
 fi
 
+# v3.3 status line: the one sentence at the top ("On the road, busy: 23 devices, ..."). Any dump that caught it counts.
+VOICE=""
+for f in "$OUT"/0[3-5]-*.txt; do
+  v=$(grep -oE "(At [^,:]+|On the road|Outside|Indoors)(, (quiet|busy|crowded))?: [^\n]*" "$f" 2>/dev/null | head -1)
+  if [ -n "$v" ]; then VOICE="$v ($(basename "$f" .txt))"; break; fi
+done
+if [ -n "$VOICE" ]; then note "  status line ✓ $VOICE"; else note "  status line not in any UI dump (dumps are flaky; check the screenshots)"; fi
+
 note "-- modes, 2D view, log"
 if grep -qE "tiles · [0-9]+ roads" "$OUT/03-scanning-walking.txt"; then
   note "  map tiles loaded ✓ ($(grep -oE '[0-9]+ tiles · [0-9]+ roads · [0-9]+ buildings' "$OUT/03-scanning-walking.txt" | head -1))"

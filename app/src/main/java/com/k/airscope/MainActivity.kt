@@ -55,6 +55,7 @@ class MainActivity : Activity() {
     private lateinit var radar: MapView3D
     private lateinit var btnCompass: TextView
     private lateinit var status: TextView
+    private lateinit var voice: TextView
     private lateinit var btnRadius: Button
     private var searchChip: TextView? = null
     /** Current search text (lowercase); empty = everything. */
@@ -995,6 +996,13 @@ class MainActivity : Activity() {
             toast("Compass is unsure: wave the phone in a figure-8 a few times")
         }
 
+        val line = StatusLine.build(StatusLine.Facts(s.scanning, s.devices.map {
+            StatusLine.Item(it.kind, it.category, it.level, it.secTags, it.followM, it.dist, it.trusted || it.priority < 0, it.inRadius,
+                it.kind == Kind.WIFI && it.flags.any { f -> f.startsWith("Hotspot moving with you") })
+        }, s.env, s.hasFix, Engine.hereName, Engine.tripMovedM))
+        setIfChanged(voice, line.text)
+        voice.setTextColor(when (line.tone) { StatusLine.Tone.ALERT -> Ui.RED; StatusLine.Tone.WATCH -> Ui.AMBER; StatusLine.Tone.CALM -> Ui.CYAN })
+
         val wifiN = s.devices.count { it.kind == Kind.WIFI }
         val bleN = s.devices.count { it.kind == Kind.BLE }
         val police = s.devices.count { it.category == Category.POLICE }
@@ -1151,6 +1159,9 @@ class MainActivity : Activity() {
         }
 
         root.addView(text("AIRSCOPE // PASSIVE RF HUD", 17f, Ui.CYAN, bold = true))
+        // One plain sentence: what the radar thinks right now (StatusLine.kt); the figures follow underneath.
+        voice = text(StatusLine.idle().text, 13f, Ui.CYAN).apply { setPadding(0, dp(2), 0, dp(2)) }
+        root.addView(voice)
         status = text("", 11.5f, Ui.DIM)
         root.addView(status)
 
