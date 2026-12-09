@@ -56,7 +56,10 @@ the project log (and `docs/coworker-history.md` for the old ones), not here.
 - **Alert signatures:** a distinct tone/haptic per alert class (camera, following you, attack tool), all optional.
 - **Look:** a proper icon and splash, a consistent radar palette on the map and HUD. Nothing animated for its own sake.
 - **Risk:** low; taste matters, so the emulator screenshots go in the Sunday roundup for K to see. Size: ~300 lines,
-  two or three runs.
+  two or three runs. *Status: status line shipped 2026-12-09 as build 107 (StatusLine.kt, 21 logic checks; opus
+  review fixed an early all-clear, a setting stated without a fix, gunshot detectors counted as cameras, and Find My
+  "near owner" devices counted as trackers). Next: modes (the auto car/outdoor/indoor distance model already exists;
+  what is missing is a per-mode scan radius and alert sensitivity, shown and overridable), then alert tones, then the look.*
 
 ### 5. CI maintenance — GitHub Actions bump
 - checkout v5→v7, setup-java v5→v6, setup-python v5→v7, upload-artifact v4→v7, download-artifact v4→v8,
