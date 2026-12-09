@@ -4,6 +4,21 @@ A personal signal-observation app for the Pixel 8 Pro (Android 10+, GrapheneOS-f
 It **only listens**. It reads Wi-Fi beacons and Bluetooth LE advertisements that devices already
 broadcast. It never connects to, jams, deauths or transmits to anything.
 
+## What's new in v3.3: the radar says what it thinks, in one sentence
+- **A plain sentence at the top of the screen.** Under the title there is now one line in the app's own voice that
+  sums up the moment: "Indoors, quiet: 4 devices; nothing flagged as following you." or "On the road, busy: 23
+  devices; 2 cameras within 500 m." or "At Home, crowded: 45 devices; a tracker has ridden along for 1.5 km." The
+  figures underneath are unchanged; the sentence just reads them for you.
+- **It only says what the app can back up.** Red when something was actually flagged (a device following you, an
+  attack tool in range, a possible evil twin of a network you know); amber for things worth a glance (a tracker
+  riding along, a hotspot moving with you, a mapped camera within 500 m); calm cyan otherwise. Your own gear and
+  devices outside the scan radius never count. Until you have covered about 2 km it says "nothing following you so
+  far", because following can only be judged after a few sightings far apart; with no GPS it says so instead of
+  claiming an all-clear. "On the road" / "Outside" / "Indoors" appear only when the app detected them from a fresh
+  fix; a hand-picked distance model or a missing fix gives a neutral "Listening". A marked place names itself.
+- **Nothing new is collected** and nothing else changed: the sentence is built from the same scores the list and
+  the trip report already show. More of the personality work (modes, alert tones, the look) follows in later builds.
+
 ## What's new in v3.2: mesh radios get a name, and two things the app now says more honestly
 - **Meshtastic radios are named as what they are.** A LoRa mesh node (a T-Beam, Heltec, RAK or similar board running
   Meshtastic) used to show up as an "Espressif IoT device" or an unknown Bluetooth device. The firmware advertises its
