@@ -327,6 +327,7 @@ else
 fi
 
 note "-- view modes"
+ensure_app
 tap "3D"; sleep 3; shot 06-view-drive
 tap "DRIVE"; sleep 3; shot 07-view-radar
 tap "RADAR"; sleep 3; shot 07b-view-map
@@ -344,6 +345,7 @@ if tap "dBm" contains long; then sleep 1.5; shot 09-device-details; adb shell in
 if tap "dBm" contains; then sleep 2; shot 10-tracking; fi
 
 note "-- updates screen + check (anonymous GitHub API)"
+ensure_app
 if tap "MORE ▾"; then
   if tap "Updates…"; then
     tap "Check now"; sleep 8
@@ -393,6 +395,7 @@ if tap "MORE ▾"; then
 fi
 
 note "-- security log + places dialogs"
+ensure_app
 if tap "MORE ▾"; then
   if tap "Security log" contains; then sleep 1; shot 11f-security-log; dismiss; fi
 fi
@@ -410,6 +413,7 @@ if tap "MORE ▾"; then
 fi
 
 note "-- trip report so far (MORE): the v3.1 card while scanning"
+ensure_app
 if tap "MORE ▾"; then
   if tap "Trip report so far" contains; then
     sleep 2; shot 11i-trip-so-far; screen_text > "$OUT/11i-trip-so-far.txt"
