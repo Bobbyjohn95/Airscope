@@ -1000,7 +1000,7 @@ class MainActivity : Activity() {
         val vis = s.devices.filter { mode.matches(it) && (q.isEmpty() || matchesQuery(it, q)) }
         radar.searchQuery = q
         radar.update(s, Engine.geo.chunks, selectedKey, Engine.geo.origin)
-        radar.scanRadiusM = Engine.radiusM
+        if (radar.scanRadiusM != Engine.radiusM) radar.zoomToRadius(Engine.radiusM) // the engine may have switched mode by itself
         headingTracker.updateLocation(s.myLat, s.myLon)
         headingTracker.updateMotion(kotlin.math.hypot(s.myVx, s.myVy), s.myCourse, s.myAccM)
         Engine.heading = headingTracker.facing

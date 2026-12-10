@@ -250,12 +250,11 @@ if [ -n "$VOICE" ]; then note "  status line ✓ $VOICE"; else note "  status li
 
 # v3.3 modes: the stats line names the mode ("Walk mode" while walking, "Drive mode" on the highway, "(pinned)" never
 # in this run, since nothing pins it). Any dump that caught each counts.
-MW=$(grep -lE "Walk mode" "$OUT"/0[2-3]-*.txt 2>/dev/null | head -1)
+MW=$(grep -lE "Walk mode" "$OUT"/03-*.txt 2>/dev/null | head -1)
 MD=$(grep -lE "Drive mode" "$OUT"/0[4-5]-*.txt 2>/dev/null | head -1)
 if [ -n "$MW" ] && [ -n "$MD" ]; then note "  modes ✓ Walk mode ($(basename "$MW" .txt)) then Drive mode ($(basename "$MD" .txt))"
 elif [ -n "$MD" ]; then note "  modes: Drive mode seen ($(basename "$MD" .txt)); Walk mode not in any early dump (dumps are flaky; check 03-scanning-walking.png)"
 else note "  modes: not in any UI dump (dumps are flaky; look for 'Drive mode' in 04-highway-mid.png)"; fi
-if grep -qE "SYS.*Drive mode: " "$OUT"/0[4-9]-*.txt "$OUT"/1*.txt 2>/dev/null; then note "  modes: the Drive switch was logged once"; fi
 
 note "-- modes, 2D view, log"
 if grep -qE "tiles · [0-9]+ roads" "$OUT/03-scanning-walking.txt"; then
@@ -332,7 +331,12 @@ tap "3D"; sleep 3; shot 06-view-drive
 tap "DRIVE"; sleep 3; shot 07-view-radar
 tap "RADAR"; sleep 3; shot 07b-view-map
 tap "MAP"; sleep 2
-tap "LOG"; shot 08-log
+tap "LOG"; shot 08-log; screen_text > "$OUT/08-log.txt"
+# v3.3 modes: the switch into Drive is logged exactly once per switch (the drive happened once).
+NM=$(grep -cE "Drive mode: " "$OUT/08-log.txt" 2>/dev/null || true)
+if [ "${NM:-0}" = "1" ]; then note "  modes: the Drive switch was logged once ✓"
+elif [ "${NM:-0}" -gt 1 ]; then note "WARN: 'Drive mode:' logged $NM times in one drive (flapping? check 08-log.png)"
+else note "  modes: no 'Drive mode:' line in the log dump (dumps are flaky; check 08-log.png)"; fi
 tap "RADAR"
 
 note "-- device details (long-press the first list row)"
@@ -414,6 +418,12 @@ if tap "MORE ▾"; then
     dismiss
   fi
 fi
+# v3.3 modes: a marked place was just added here, so after the 20 s settle the stats line should say Home mode.
+sleep 22; screen_text > "$OUT/11j-home-mode.txt"
+if grep -q "Home mode" "$OUT/11j-home-mode.txt"; then note "  modes: Home mode at the marked place ✓"
+elif grep -q "Drive mode" "$OUT/11j-home-mode.txt"; then note "  modes: still Drive mode after marking a place (the car model is held for a minute after the drive; a car wins over a place)"
+elif grep -q "Walk mode" "$OUT/11j-home-mode.txt"; then note "WARN: a place was marked here but the stats line says Walk mode (check 11h-places-added.png: was the place saved?)"
+else note "  modes: stats line not in the dump after marking a place (dumps are flaky)"; fi
 
 note "-- web HUD"
 ensure_app

@@ -7,8 +7,9 @@ broadcast. It never connects to, jams, deauths or transmits to anything.
 ## What's new in v3.3.1: Walk, Drive and Home modes remember their own settings
 - **The app now knows which of three modes it is in**, picked from what it already knew: "inside a car" means
   **Drive**, being at one of your marked places means **Home**, anything else is **Walk**. The stats line under the
-  sentence says which ("· Drive mode"), and the session log gets one line per switch. No notification, no new sensor,
-  no new permission.
+  sentence says which ("· Drive mode"), and the session log gets one line per switch. Drive switches at once; Home
+  and Walk only after the new state has held for 20 s, so a rough fix at the edge of a marked place cannot flip the
+  settings back and forth. No notification, no new sensor, no new permission.
 - **Each mode keeps its own scan radius and alert level.** The R: button and the Alerts line in MORE now set them for
   the mode you are in (the toast says so), and the app brings them back whenever that mode returns: narrow the radius at
   Home once and it widens by itself when you get in the car, without the "critical only" alerts you chose for the

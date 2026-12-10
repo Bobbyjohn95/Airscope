@@ -169,14 +169,25 @@ object Engine {
     /** The current mode's own settings (what the R: button and the Alerts line edit). */
     fun currentModeSettings(): ModeSettings = modeSettings[scanMode] ?: Modes.DEFAULT
 
-    /** Any thread: switch to [m] and take over its radius + alert level; one SYS log line per real switch, no notification. */
+    private var modeCandidate = ScanMode.WALK
+    private var modeCandidateSince = 0L
+
+    /**
+     * Any thread: switch to [m] and take over its radius + alert level; one SYS log line per real switch, no
+     * notification. The store belongs to the engine thread, so the log line is posted there (quiet = the Prefs load
+     * before the engine exists).
+     */
     private fun applyMode(m: ScanMode, now: Long, quiet: Boolean = false) = synchronized(modeLock) {
         val s = modeSettings[m] ?: Modes.DEFAULT
         val changed = m != scanMode
         scanMode = m
+        modeCandidate = m
         radiusM = s.radiusM
         Heuristics.alertLevel = s.alertLevel
-        if (changed && !quiet) store.log("SYS", Modes.describe(m, s) + if (modeAuto) "" else " (pinned)", now)
+        if (changed && !quiet) {
+            val text = Modes.describe(m, s) + if (modeAuto) "" else " (pinned)"
+            handler.post { store.log("SYS", text, now) }
+        }
     }
 
     /** Settings loaded from the phone (Prefs): per-mode values, then the pinned mode or auto. */
@@ -195,24 +206,31 @@ object Engine {
 
     /** UI thread: the radius for the current mode. */
     fun setRadius(r: Int) = synchronized(modeLock) {
-        val s = ModeSettings(r, Heuristics.alertLevel).normalized()
+        val s = currentModeSettings().copy(radiusM = r).normalized()
         modeSettings = modeSettings + (scanMode to s)
         radiusM = s.radiusM
     }
 
     /** UI thread: the alert level for the current mode. */
     fun setAlertLevel(l: Int) = synchronized(modeLock) {
-        val s = ModeSettings(radiusM, l).normalized()
+        val s = currentModeSettings().copy(alertLevel = l).normalized()
         modeSettings = modeSettings + (scanMode to s)
         Heuristics.alertLevel = s.alertLevel
     }
 
-    /** Engine thread (or setMode): follow the car / marked-place state when the mode is not pinned. */
-    private fun autoPickMode(now: Long) {
-        if (!modeAuto) return
-        val want = Modes.pick(env, hereName != null)
-        if (want != scanMode) applyMode(want, now)
+    /**
+     * Engine thread (or setMode): follow the car / marked-place state when the mode is not pinned. Drive switches at
+     * once (the car model itself is held for a minute), Home/Walk only after the new pick has held for 20 s, so a rough
+     * fix at the edge of a marked place cannot flap the radius and alerts every tick.
+     */
+    private fun autoPickMode(now: Long) = synchronized(modeLock) {
+        if (modeAuto) {
+            val want = Modes.pick(env, hereName != null)
+            if (want != modeCandidate) { modeCandidate = want; modeCandidateSince = now }
+            if (want != scanMode && (want == ScanMode.DRIVE || now - modeCandidateSince >= MODE_SETTLE_MS)) applyMode(want, now)
+        }
     }
+    const val MODE_SETTLE_MS = 20_000L
     val RADIUS_STEPS = intArrayOf(0, 25, 50, 100, 250, 500, 1000)
     fun radiusLabel(): String = if (radiusM == 0) "R:ALL" else if (radiusM >= 1000) "R:${radiusM / 1000}km" else "R:${radiusM}m"
     @Volatile var hudOn = false
