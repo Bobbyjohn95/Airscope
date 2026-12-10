@@ -248,6 +248,15 @@ for f in "$OUT"/0[3-5]-*.txt; do
 done
 if [ -n "$VOICE" ]; then note "  status line ✓ $VOICE"; else note "  status line not in any UI dump (dumps are flaky; check the screenshots)"; fi
 
+# v3.3 modes: the stats line names the mode ("Walk mode" while walking, "Drive mode" on the highway, "(pinned)" never
+# in this run, since nothing pins it). Any dump that caught each counts.
+MW=$(grep -lE "Walk mode" "$OUT"/0[2-3]-*.txt 2>/dev/null | head -1)
+MD=$(grep -lE "Drive mode" "$OUT"/0[4-5]-*.txt 2>/dev/null | head -1)
+if [ -n "$MW" ] && [ -n "$MD" ]; then note "  modes ✓ Walk mode ($(basename "$MW" .txt)) then Drive mode ($(basename "$MD" .txt))"
+elif [ -n "$MD" ]; then note "  modes: Drive mode seen ($(basename "$MD" .txt)); Walk mode not in any early dump (dumps are flaky; check 03-scanning-walking.png)"
+else note "  modes: not in any UI dump (dumps are flaky; look for 'Drive mode' in 04-highway-mid.png)"; fi
+if grep -qE "SYS.*Drive mode: " "$OUT"/0[4-9]-*.txt "$OUT"/1*.txt 2>/dev/null; then note "  modes: the Drive switch was logged once"; fi
+
 note "-- modes, 2D view, log"
 if grep -qE "tiles · [0-9]+ roads" "$OUT/03-scanning-walking.txt"; then
   note "  map tiles loaded ✓ ($(grep -oE '[0-9]+ tiles · [0-9]+ roads · [0-9]+ buildings' "$OUT/03-scanning-walking.txt" | head -1))"

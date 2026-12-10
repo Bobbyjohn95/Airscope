@@ -400,30 +400,42 @@ class MainActivity : Activity() {
     private fun cycleRadius() {
         val steps = Engine.RADIUS_STEPS
         val i = steps.indexOf(Engine.radiusM).let { if (it < 0) 0 else it }
-        Engine.radiusM = steps[(i + 1) % steps.size]
+        Engine.setRadius(steps[(i + 1) % steps.size])
         Prefs.save(this)
         radar.zoomToRadius(Engine.radiusM)
-        toast(if (Engine.radiusM == 0) "Scan radius: everything in range" else "Scan radius: only devices within ${fmtDistUnit(Engine.radiusM.toDouble())} (others hidden, no alerts)")
+        val who = "${Engine.scanMode.label} mode"
+        toast(if (Engine.radiusM == 0) "Scan radius for $who: everything in range" else "Scan radius for $who: only devices within ${fmtDistUnit(Engine.radiusM.toDouble())} (others hidden, no alerts)")
         lastListVersion = -1
     }
 
     private fun pickRadius() {
         val input = EditText(this).apply { hint = "meters (0 = everything)"; inputType = InputType.TYPE_CLASS_NUMBER; setText(if (Engine.radiusM == 0) "" else Engine.radiusM.toString()) }
-        AlertDialog.Builder(this).setTitle("Scan radius").setView(LinearLayout(this).apply { setPadding(dp(18), 0, dp(18), 0); addView(input) })
+        AlertDialog.Builder(this).setTitle("Scan radius for ${Engine.scanMode.label} mode").setView(LinearLayout(this).apply { setPadding(dp(18), 0, dp(18), 0); addView(input) })
             .setPositiveButton("Set") { _, _ ->
-                Engine.radiusM = (input.text.toString().toIntOrNull() ?: 0).coerceIn(0, 5000)
+                Engine.setRadius((input.text.toString().toIntOrNull() ?: 0).coerceIn(0, 5000))
                 Prefs.save(this); radar.zoomToRadius(Engine.radiusM); lastListVersion = -1
             }.setNegativeButton("Cancel", null).show()
     }
 
     private fun cycleAlerts() {
-        Heuristics.alertLevel = (Heuristics.alertLevel + 1) % 3
+        Engine.setAlertLevel((Heuristics.alertLevel + 1) % 3)
         Prefs.save(this)
+        val who = "in ${Engine.scanMode.label} mode"
         toast(when (Heuristics.alertLevel) {
-            0 -> "Alerts: police, trackers, drones and watched devices only"
-            1 -> "Alerts: normal (HIGH risk + the above)"
-            else -> "Alerts: everything MEDIUM and up (chatty)"
+            0 -> "Alerts $who: police, trackers, drones and watched devices only"
+            1 -> "Alerts $who: normal (HIGH risk + the above)"
+            else -> "Alerts $who: everything MEDIUM and up (chatty)"
         })
+    }
+
+    /** MORE -> Mode: auto -> Walk -> Drive -> Home -> auto. Pinning a mode keeps its radius + alerts until you let go. */
+    private fun cycleScanMode() {
+        val (auto, m) = Modes.next(Engine.modeAuto, Engine.scanMode)
+        Engine.setMode(auto, m)
+        Prefs.save(this)
+        radar.zoomToRadius(Engine.radiusM)
+        lastListVersion = -1
+        toast(if (Engine.modeAuto) "Mode: automatic (Drive in a car, Home at a marked place, else Walk)" else Modes.describe(Engine.scanMode, Engine.currentModeSettings()) + " (pinned)")
     }
 
     /** AUTO -> OPEN -> INDOOR -> DENSE -> CAR -> AUTO */
@@ -462,7 +474,8 @@ class MainActivity : Activity() {
         pm.menu.add(0, 14, 0, "Security log (${Engine.secLog.snapshot.size}) & report…")
         pm.menu.add(0, 15, 0, "Places: home / work (${Engine.placeViews.size})…")
         pm.menu.add(0, 11, 0, "Watch rules…")
-        pm.menu.add(0, 12, 0, "Alerts: " + arrayOf("critical only", "normal", "everything")[Heuristics.alertLevel] + " (tap to change)")
+        pm.menu.add(0, 17, 0, Modes.menuLine(Engine.scanMode, Engine.modeAuto, Engine.currentModeSettings()))
+        pm.menu.add(0, 12, 0, "Alerts in ${Engine.scanMode.label} mode: " + Modes.ALERT_WORDS[Heuristics.alertLevel] + " (tap to change)")
         pm.menu.add(0, 8, 0, "Diagnostics")
         pm.menu.add(0, 9, 0, "Offline map for this area…")
         pm.menu.add(0, 6, 0, "About & limits")
@@ -484,6 +497,7 @@ class MainActivity : Activity() {
                 13 -> showLan()
                 14 -> showSecurityLog()
                 15 -> showPlaces()
+                17 -> cycleScanMode()
                 16 -> if (Engine.running) Engine.tripNow { r -> ui.post { (r ?: Engine.lastTrip)?.let { if (!isDestroyed) showTrip(it) } } }
                       else Engine.lastTrip?.let { showTrip(it) } ?: toast("No trip yet: a report is made when a scan ends (STOP)")
             }
@@ -1011,6 +1025,7 @@ class MainActivity : Activity() {
         sb.append("  WIFI $wifiN  BLE $bleN  HIGH ${s.devices.count { it.level == Level.HIGH }}")
         if (police > 0) sb.append("  POLICE $police")
         sb.append("\n").append(mode.label).append(": ").append(vis.size).append(" · ").append(if (Engine.envAuto) "auto: " + Engine.env.label.lowercase() else Engine.env.label)
+        sb.append(" · ").append(Engine.scanMode.label).append(" mode").append(if (Engine.modeAuto) "" else " (pinned)")
         sb.append(" · ").append(if (s.hasFix) "GPS ±${fmt1(s.myAccM)} m" else "no GPS")
         if (s.gnss.isNotEmpty()) sb.append(" · ").append(s.gnss)
         val spd = kotlin.math.hypot(s.myVx, s.myVy)

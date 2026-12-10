@@ -4,6 +4,20 @@ A personal signal-observation app for the Pixel 8 Pro (Android 10+, GrapheneOS-f
 It **only listens**. It reads Wi-Fi beacons and Bluetooth LE advertisements that devices already
 broadcast. It never connects to, jams, deauths or transmits to anything.
 
+## What's new in v3.3.1: Walk, Drive and Home modes remember their own settings
+- **The app now knows which of three modes it is in**, picked from what it already knew: "inside a car" means
+  **Drive**, being at one of your marked places means **Home**, anything else is **Walk**. The stats line under the
+  sentence says which ("· Drive mode"), and the session log gets one line per switch. No notification, no new sensor,
+  no new permission.
+- **Each mode keeps its own scan radius and alert level.** The R: button and the Alerts line in MORE now set them for
+  the mode you are in (the toast says so), and the app brings them back whenever that mode returns: narrow the radius at
+  Home once and it widens by itself when you get in the car, without the "critical only" alerts you chose for the
+  drive leaking into your evening at home.
+- **Nothing changes until you tune a mode.** On this update every mode starts with the radius and alert level you had,
+  so the app behaves exactly as before. MORE → "Mode: … (auto)" shows the current pick and what it does; tapping it pins
+  Walk, Drive or Home by hand (shown as "(pinned)"), a fourth tap hands the choice back to the app. Alert tones and the
+  look are next.
+
 ## What's new in v3.3: the radar says what it thinks, in one sentence
 - **A plain sentence at the top of the screen.** Under the title there is now one line in the app's own voice that
   sums up the moment: "Indoors, quiet: 4 devices; nothing flagged as following you." or "On the road, busy: 23

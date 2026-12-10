@@ -1364,6 +1364,30 @@ fun main() {
         check("status: an alert plus a camera, no all-clear", both.text == "On the road, busy: 24 devices; one device is following you; a camera within 500 m." && both.tone == StatusLine.Tone.ALERT, both.text)
     }
 
+    // ---- v3.3 modes: Walk / Drive / Home, each with its own radius + alert level
+    run {
+        check("modes: a car is Drive, even at a marked place next to the road", Modes.pick(Env.CAR, atPlace = true) == ScanMode.DRIVE && Modes.pick(Env.CAR, false) == ScanMode.DRIVE)
+        check("modes: a marked place is Home", Modes.pick(Env.INDOOR, true) == ScanMode.HOME && Modes.pick(Env.OPEN, true) == ScanMode.HOME)
+        check("modes: anywhere else is Walk, indoors or out", Modes.pick(Env.INDOOR, false) == ScanMode.WALK && Modes.pick(Env.OPEN, false) == ScanMode.WALK && Modes.pick(Env.DENSE, false) == ScanMode.WALK)
+        val fresh = Modes.migrate(emptyMap(), null)
+        check("modes: a fresh install behaves as before (everything in range, alerts normal) in every mode", ScanMode.values().all { fresh[it] == ModeSettings(0, 1) }, fresh)
+        val old = Modes.migrate(emptyMap(), ModeSettings(250, 0))
+        check("modes: the old single radius + alert level seed every mode once, so the update changes nothing", ScanMode.values().all { old[it] == ModeSettings(250, 0) }, old)
+        val mixed = Modes.migrate(mapOf(ScanMode.DRIVE to ModeSettings(0, 0)), ModeSettings(100, 1))
+        check("modes: a mode already tuned keeps its own values; the rest take the seed", mixed[ScanMode.DRIVE] == ModeSettings(0, 0) && mixed[ScanMode.WALK] == ModeSettings(100, 1) && mixed[ScanMode.HOME] == ModeSettings(100, 1), mixed)
+        val odd = Modes.migrate(mapOf(ScanMode.HOME to ModeSettings(99_999, 7)), null)
+        check("modes: stored values are clamped to what the app accepts", odd[ScanMode.HOME] == ModeSettings(5000, 2), odd)
+        check("modes: wording", Modes.describe(ScanMode.DRIVE, ModeSettings(0, 1)) == "Drive mode: everything in range, alerts normal" &&
+            Modes.describe(ScanMode.HOME, ModeSettings(50, 0)) == "Home mode: within 50 m, alerts critical only" &&
+            Modes.describe(ScanMode.WALK, ModeSettings(1500, 2)) == "Walk mode: within 1.5 km, alerts everything", Modes.describe(ScanMode.WALK, ModeSettings(1500, 2)))
+        check("modes: the menu line says auto or pinned", Modes.menuLine(ScanMode.WALK, true, ModeSettings(0, 1)) == "Mode: Walk (auto): everything in range, alerts normal (tap to change)" &&
+            Modes.menuLine(ScanMode.HOME, false, ModeSettings(50, 1)).startsWith("Mode: Home (pinned): within 50 m"), Modes.menuLine(ScanMode.WALK, true, ModeSettings(0, 1)))
+        var st = true to ScanMode.WALK
+        val seen = ArrayList<String>()
+        repeat(4) { st = Modes.next(st.first, st.second); seen += (if (st.first) "auto" else st.second.name) }
+        check("modes: tap cycle auto -> Walk -> Drive -> Home -> auto", seen == listOf("WALK", "DRIVE", "HOME", "auto"), seen)
+    }
+
     println(if (failures == 0) "ALL LOGIC TESTS PASSED" else "$failures FAILURE(S)")
     if (failures > 0) throw AssertionError("$failures test failure(s)")
 }

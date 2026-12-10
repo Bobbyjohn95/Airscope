@@ -28,8 +28,12 @@ object Prefs {
         Engine.bleOn = p.getBoolean("ble", true)
         Engine.alprOn = p.getBoolean("alpr", true)
         Engine.lanOn = p.getBoolean("lan_names", true)
-        Engine.radiusM = p.getInt("radius_m", 0)
-        Heuristics.alertLevel = p.getInt("alert_level", 1)
+        // v3.3: one radius + alert level per mode. The old single pair (if any) seeds every mode once.
+        val stored = HashMap<ScanMode, ModeSettings>()
+        for (m in ScanMode.values()) if (p.contains("mode_radius_" + m.name)) stored[m] = ModeSettings(p.getInt("mode_radius_" + m.name, 0), p.getInt("mode_alert_" + m.name, 1))
+        val legacy = if (p.contains("radius_m") || p.contains("alert_level")) ModeSettings(p.getInt("radius_m", 0), p.getInt("alert_level", 1)) else null
+        val pinned = p.getString("mode_pin", "AUTO")!!.let { runCatching { ScanMode.valueOf(it) }.getOrNull() }
+        Engine.loadModes(Modes.migrate(stored, legacy), pinned)
         val saved: String? = p.getString("hud_token", null)
         Engine.hudToken = if (!saved.isNullOrEmpty()) saved else {
             val alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
@@ -41,14 +45,14 @@ object Prefs {
     }
 
     fun save(ctx: Context) {
-        p(ctx).edit()
-            .putString("env_mode", if (Engine.envAuto) "AUTO" else Engine.env.name)
+        val e = p(ctx).edit()
+        for ((m, s) in Engine.modeSettings) e.putInt("mode_radius_" + m.name, s.radiusM).putInt("mode_alert_" + m.name, s.alertLevel)
+        e.putString("env_mode", if (Engine.envAuto) "AUTO" else Engine.env.name)
             .putBoolean("wifi", Engine.wifiOn)
             .putBoolean("ble", Engine.bleOn)
             .putBoolean("alpr", Engine.alprOn)
             .putBoolean("lan_names", Engine.lanOn)
-            .putInt("radius_m", Engine.radiusM)
-            .putInt("alert_level", Heuristics.alertLevel)
+            .putString("mode_pin", if (Engine.modeAuto) "AUTO" else Engine.scanMode.name)
             .apply()
     }
 
