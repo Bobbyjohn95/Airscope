@@ -120,6 +120,7 @@ class DeviceStore {
             }
             if (old.trusted) { new.trusted = true; if (old.key in trustedKeys) trustedKeys += new.key }
             new.alerted = new.alerted || old.alerted
+            new.alertedFollowing = new.alertedFollowing || old.alertedFollowing
             choicesChanged = true
         }
     }

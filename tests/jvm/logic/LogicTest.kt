@@ -873,6 +873,7 @@ fun main() {
         }
         val a = seen("4a:00:00:00:00:01", t0)
         a.followM = 500.0; a.priority = 1; st.priorities[a.key] = 1; a.trusted = true; st.trustedKeys += a.key
+        a.alerted = true; a.alertedFollowing = true
         for (i in 1..20) seen("4a:00:00:00:00:01", t0 + i * 10_000)        // present 200 s
         val b = seen("4a:00:00:00:00:02", t0 + 215_000)                     // address rotates 15 s after the last reading
         var linked = st.linkRotated(t0 + 216_000)
@@ -883,6 +884,7 @@ fun main() {
         check("link: presence carried over", b.presentSince == t0 && b.firstSeen == t0, "${b.presentSince - t0}")
         check("link: follow + priority carried over", b.followM >= 500.0 && b.priority == 1, "${b.followM} ${b.priority}")
         check("link: alias kept", b.aliases == listOf("4a:00:00:00:00:01"), b.aliases)
+        check("link: the alerts already given (nearby and following) carry over, so a rotation never re-alerts", b.alerted && b.alertedFollowing)
         check("link: timeline entry", st.timeline.any { it.tag == "LINK" })
         // Two devices with the same name both active: nothing gets linked
         val st2 = DeviceStore(); st2.sessionStart = t0
