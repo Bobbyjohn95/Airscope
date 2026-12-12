@@ -60,7 +60,9 @@ the project log (and `docs/coworker-history.md` for the old ones), not here.
   review fixed an early all-clear, a setting stated without a fix, gunshot detectors counted as cameras, and Find My
   "near owner" devices counted as trackers). Modes shipped 2026-12-11 as build 110 (Modes.kt: Walk / Drive / Home picked from the car
   model and marked places, each with its own scan radius + alert level, MORE → Mode line to pin one; opus review fixed a
-  UI-thread log call, a lock gap and place-edge flapping). Next: alert tones, then the look.*
+  UI-thread log call, a lock gap and place-edge flapping). Alert kinds shipped 2026-12-12 as build 114 (AlertTones.kt: four
+  channels, each with its own vibration pattern + sound; one more alert when "nearby" turns into "following"; opus review
+  moved tracker-following onto movement evidence and kept old-channel importance). Next: the look.*
 
 ### 5. CI maintenance — GitHub Actions bump
 - checkout v5→v7, setup-java v5→v6, setup-python v5→v7, upload-artifact v4→v7, download-artifact v4→v8,
