@@ -12,15 +12,22 @@ broadcast. It never connects to, jams, deauths or transmits to anything.
   double is a tracker merely nearby, a device you asked to watch, or anything else scored high-risk. The phone in your
   pocket already says what it is about before you take it out.
 - **Each kind has its own sound, too.** AirScope picks four different ones from the sounds already on your phone the
-  first time it starts after this update, spread across the list so they sound unalike. It cannot know which you will
-  like: MORE → "Alert sounds & vibration…" opens the phone's own settings page for the four kinds, where you can pick
-  any sound, make one silent, or turn a kind off altogether. Nothing is played outside a notification you would have
-  got anyway; the rules for *whether* an alert fires are unchanged.
+  first time it starts after this update, spread across the list so they are four different sounds. It cannot know
+  which you will like: MORE → "Alert sounds & vibration…" opens AirScope's notification settings, where each kind can
+  get any sound, be made silent, or be turned off altogether. Nothing is played outside a notification you would have
+  got anyway. (Android 15's "notification cooldown", if you use it, quiets a second alert that comes right after a
+  first, whatever its kind.)
+- **One more alert when "nearby" turns into "following".** Until now each device alerted once. A tracker that was
+  reported as nearby and later rides along with you (more than 400 m), or any device the app later scores as
+  following you, now gets one more alert, of the following kind, and only that one. A tracker that is merely very
+  close or has sat near you for a while is still a "nearby" alert: closeness is not following. The tracker alert is now
+  titled "Tracker has moved with you" only when it has.
 - **What changed under the hood:** the two old notification channels ("Tracker & threat alerts", "Police, ALPR & drone
-  alerts") are replaced by the four kinds, grouped as "Alerts by kind"; a sound or importance you had set on the old two
-  does not carry over (Android fixes a channel's sound when it is created, so a new channel was the only way to give
-  each kind its own). No new permission, no new library, nothing new is collected. The look (icon, splash, palette)
-  is the last piece of v3.3 and comes next.
+  alerts") are replaced by the four kinds, grouped as "Alerts by kind". If you had turned one of the old two down or
+  off, the kinds it carried start that way too; a sound you had picked there does not carry over (Android fixes a
+  channel's sound when it is created, so new channels were the only way to give each kind its own), and alerts still
+  on screen from before the update are cleared once. No new permission, no new library, nothing new is collected. The
+  look (icon, splash, palette) is the last piece of v3.3 and comes next.
 
 ## What's new in v3.3.1: Walk, Drive and Home modes remember their own settings
 - **The app now knows which of three modes it is in**, picked from what it already knew: "inside a car" means

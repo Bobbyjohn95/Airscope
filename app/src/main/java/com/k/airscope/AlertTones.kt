@@ -47,18 +47,27 @@ object AlertTones {
     /** Channels that existed before v3.3.2 ("alerts", "police"): removed so the settings page shows only the four kinds. */
     val RETIRED_CHANNELS = listOf("alerts", "police")
 
+    /** Which retired channel used to carry this kind, so a kind turned down there stays turned down. */
+    fun retiredChannelFor(c: AlertClass): String = if (c == AlertClass.CAMERA) "police" else "alerts"
+
+    /** A tracker that has moved with you this far is "riding along" (the engine's own threshold for "Tracker has moved with you"). */
+    const val RIDE_M = 400.0
+
     /**
-     * Which kind a device alert is. Following wins (a camera that follows you is still following you), then attack
-     * tools and evil twins, then the camera / police / drone family; everything else (trackers merely nearby, watched
-     * devices, new-here, generic high-risk) is a watch alert.
+     * Which kind a device alert is. Following wins (a camera that follows you is still following you); a tracker counts
+     * as following only on movement evidence (it has ridden along), never because it is merely close or has sat nearby
+     * for a while; then attack tools and evil twins, then the camera / police / drone family; everything else (trackers
+     * merely nearby, watched devices, new-here, generic high-risk) is a watch alert.
      */
-    fun classify(category: Category, bleType: String, level: Level, secTags: Collection<String>): AlertClass = when {
+    fun classify(category: Category, bleType: String, secTags: Collection<String>, followM: Double = 0.0): AlertClass = when {
         "following" in secTags -> AlertClass.FOLLOWING
-        bleType in Classifier.TRACKERS && level == Level.HIGH -> AlertClass.FOLLOWING // "Tracker may be traveling with you"
+        bleType in Classifier.TRACKERS && followM > RIDE_M -> AlertClass.FOLLOWING
         "attack-tool" in secTags || "evil-twin" in secTags -> AlertClass.ATTACK
         category == Category.POLICE || category == Category.DRONE -> AlertClass.CAMERA
         else -> AlertClass.WATCH
     }
+
+    fun classify(d: Device): AlertClass = classify(d.category, d.bleType, d.secTags, d.followM)
 
     /** Security events that are not about one device: BLE pairing spam and Wi-Fi disruption are attack-class. */
     fun eventClass(kind: String): AlertClass = when (kind) {

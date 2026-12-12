@@ -202,6 +202,8 @@ class Device(val id: String, val kind: Kind, now: Long) {
     var score: Int = 0
     var maxLevelLogged: Int = 0
     var alerted: Boolean = false
+    /** The alert already given was (or has since been followed by) a "following you" one; set with [alerted]. */
+    var alertedFollowing: Boolean = false
     var trusted: Boolean = false
     /** Inside the scan radius (with hysteresis so it doesn't flicker at the edge). */
     var inRadius: Boolean = true

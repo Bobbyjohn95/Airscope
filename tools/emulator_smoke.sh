@@ -431,12 +431,18 @@ else note "  modes: stats line not in the dump after marking a place (dumps are 
 
 note "-- alert kinds (v3.3.2): four channels with their own vibration + sound; the Flock alert must sit on the camera channel"
 adb shell dumpsys notification --noredact > "$OUT/notification-state.txt" 2>/dev/null || adb shell dumpsys notification > "$OUT/notification-state.txt" 2>/dev/null || true
-CHANS=$(tr -d '\r' < "$OUT/notification-state.txt" | grep -oE "mId='?alerts_[a-z]+" | sed "s/mId='\{0,1\}//" | sort -u | tr '\n' ' ')
-if [ -n "$CHANS" ]; then note "  alert channels: $CHANS"; echo "$CHANS" | grep -q "alerts_following" && echo "$CHANS" | grep -q "alerts_camera" || note "WARN: not all four alert channels exist"
+CHANS=$(tr -d '\r' < "$OUT/notification-state.txt" | grep -oE "mId='alerts_[a-z]+'" | sed "s/mId=//; s/'//g" | sort -u | tr '\n' ' ')
+if [ -n "$CHANS" ]; then
+  note "  alert channels: $CHANS"
+  for k in following attack camera watch; do echo "$CHANS" | grep -q "alerts_$k" || note "WARN: alert channel alerts_$k missing"; done
 else note "  (alert channels not found in dumpsys notification: format may differ; check notification-state.txt)"; fi
-if tr -d '\r' < "$OUT/notification-state.txt" | grep -qE "mId='?(alerts|police)'? "; then note "WARN: a retired alert channel (alerts/police) still exists"; fi
-POSTED=$(tr -d '\r' < "$OUT/notification-state.txt" | grep -oE "[cC]hannel=(NotificationChannel\{)?mId='?alerts_[a-z]+" | grep -oE "alerts_[a-z]+" | sort | uniq -c | tr -s ' ' | tr '\n' ';')
-[ -n "$POSTED" ] && note "  alerts posted by kind: $POSTED"
+# Posted records print the channel either as "Notification(channel=alerts_camera" or as "mChannel=NotificationChannel{mId='alerts_camera'".
+POSTED=$(tr -d '\r' < "$OUT/notification-state.txt" | grep -oE "[cC]hannel=(NotificationChannel\{mId=')?alerts_[a-z]+" | grep -oE "alerts_[a-z]+" | sort | uniq -c | tr -s ' ' | tr '\n' ';')
+if [ -n "$POSTED" ]; then
+  note "  alerts posted by kind (records can repeat across dump sections): $POSTED"
+  # The simulated drive passes a mapped Flock camera: that alert must have gone out on the camera kind.
+  echo "$POSTED" | grep -q "alerts_camera" && note "  camera alert on the camera channel ✓" || note "WARN: no alert on alerts_camera although the drive passes a mapped camera (check 14-trip-report.txt for a camera alert)"
+else note "  (no posted alert records found in the dump: check notification-state.txt)"; fi
 if tap "MORE ▾"; then
   screen_text > "$OUT/11k-more-menu.txt"
   grep -q "Alert sounds" "$OUT/11k-more-menu.txt" && note "  MORE has 'Alert sounds & vibration…' ✓" || note "  (Alert sounds line not in the menu dump: dumps are flaky)"

@@ -1389,18 +1389,37 @@ fun main() {
     }
 
     run { // v3.3.2 alert kinds: each alert goes to the channel whose buzz says what it is
-        val cl = AlertTones::classify
-        check("alert kinds: a device following you is FOLLOWING, whatever else it is", cl(Category.POLICE, "", Level.HIGH, listOf("following")) == AlertClass.FOLLOWING &&
-            cl(Category.PHONE, "", Level.MEDIUM, listOf("following", "attack-tool")) == AlertClass.FOLLOWING)
-        check("alert kinds: a HIGH tracker ('may be traveling with you') is FOLLOWING", cl(Category.TRACKER, Classifier.TILE, Level.HIGH, emptyList()) == AlertClass.FOLLOWING)
-        check("alert kinds: a tracker merely nearby is WATCH", cl(Category.TRACKER, Classifier.TILE, Level.MEDIUM, emptyList()) == AlertClass.WATCH &&
-            cl(Category.TRACKER, Classifier.DULT, Level.LOW, emptyList()) == AlertClass.WATCH)
-        check("alert kinds: attack tools and evil twins are ATTACK", cl(Category.NETWORK, "", Level.HIGH, listOf("attack-tool")) == AlertClass.ATTACK &&
-            cl(Category.NETWORK, "", Level.MEDIUM, listOf("evil-twin", "weak-wifi")) == AlertClass.ATTACK)
-        check("alert kinds: police equipment and drones are CAMERA", cl(Category.POLICE, "", Level.HIGH, emptyList()) == AlertClass.CAMERA &&
-            cl(Category.DRONE, "", Level.MEDIUM, emptyList()) == AlertClass.CAMERA)
-        check("alert kinds: a watched phone, a new-here device, a weak network are WATCH", cl(Category.PHONE, "", Level.LOW, emptyList()) == AlertClass.WATCH &&
-            cl(Category.PHONE, "", Level.MEDIUM, listOf("new-here")) == AlertClass.WATCH && cl(Category.NETWORK, "", Level.MEDIUM, listOf("weak-wifi")) == AlertClass.WATCH)
+        fun cl(c: Category, b: String, tags: List<String>, followM: Double = 0.0) = AlertTones.classify(c, b, tags, followM)
+        check("alert kinds: a device following you is FOLLOWING, whatever else it is", cl(Category.POLICE, "", listOf("following")) == AlertClass.FOLLOWING &&
+            cl(Category.PHONE, "", listOf("following", "attack-tool")) == AlertClass.FOLLOWING)
+        check("alert kinds: a tracker that has ridden along (> 400 m) is FOLLOWING", cl(Category.TRACKER, Classifier.TILE, emptyList(), 1500.0) == AlertClass.FOLLOWING)
+        check("alert kinds: a tracker merely nearby is WATCH, however close or long it sat there", cl(Category.TRACKER, Classifier.TILE, emptyList()) == AlertClass.WATCH &&
+            cl(Category.TRACKER, Classifier.DULT, emptyList(), 300.0) == AlertClass.WATCH)
+        check("alert kinds: attack tools and evil twins are ATTACK", cl(Category.NETWORK, "", listOf("attack-tool")) == AlertClass.ATTACK &&
+            cl(Category.NETWORK, "", listOf("evil-twin", "weak-wifi")) == AlertClass.ATTACK)
+        check("alert kinds: police equipment and drones are CAMERA", cl(Category.POLICE, "", emptyList()) == AlertClass.CAMERA &&
+            cl(Category.DRONE, "", emptyList()) == AlertClass.CAMERA)
+        check("alert kinds: a watched phone, a new-here device, a weak network are WATCH", cl(Category.PHONE, "", emptyList()) == AlertClass.WATCH &&
+            cl(Category.PHONE, "", listOf("new-here")) == AlertClass.WATCH && cl(Category.NETWORK, "", listOf("weak-wifi")) == AlertClass.WATCH)
+        check("alert kinds: a phone that moved with you (not a tracker, no 'following' tag) is WATCH", cl(Category.PHONE, "", emptyList(), 3000.0) == AlertClass.WATCH)
+        run { // through the real scorer: an AirTag very close on first sight alerts as WATCH; once it has ridden along it gets one FOLLOWING alert, and only one
+            val st = DeviceStore()
+            val t = 1_700_000_000_000L
+            val tag = st.upsert("f1:22:33:44:55:77", Kind.BLE, t).apply {
+                category = Category.TRACKER; bleType = Classifier.FINDMY_SEPARATED
+                findings = listOf(Finding(40, Classifier.FINDMY_SEPARATED)); addReading(-40, t)
+            }
+            val a1 = st.rescore(t)
+            check("alert kinds: AirTag at arm's length on first sight is HIGH but alerts as WATCH (closeness is not following)", tag.level == Level.HIGH && a1.contains(tag) && AlertTones.classify(tag) == AlertClass.WATCH && !tag.alertedFollowing, "${tag.score} ${tag.flags}")
+            tag.addReading(-40, t + 60_000); check("alert kinds: no second alert while it just sits there", st.rescore(t + 60_000).isEmpty())
+            tag.followM = 1200.0; tag.addReading(-40, t + 120_000)
+            val a2 = st.rescore(t + 120_000)
+            check("alert kinds: once it has ridden 1.2 km it gets one more alert, the FOLLOWING kind", a2 == listOf(tag) && AlertTones.classify(tag) == AlertClass.FOLLOWING && tag.alertedFollowing, tag.flags)
+            tag.followM = 2500.0; tag.addReading(-40, t + 180_000)
+            check("alert kinds: and only one", st.rescore(t + 180_000).isEmpty())
+            st.setTrusted(tag.key, true)
+            check("alert kinds: own tracker never re-alerts", st.rescore(t + 181_000).isEmpty())
+        }
         check("alert kinds: BLE spam and Wi-Fi disruption events are ATTACK, anything else WATCH",
             AlertTones.eventClass("BLE-SPAM") == AlertClass.ATTACK && AlertTones.eventClass("WIFI-DISRUPT") == AlertClass.ATTACK && AlertTones.eventClass("OTHER") == AlertClass.WATCH)
         val pats = AlertClass.values().map { it.vibration.toList() }
@@ -1410,6 +1429,8 @@ fun main() {
         check("alert kinds: channel ids and titles are unique and none is a retired id",
             AlertClass.values().map { it.channel }.toSet().size == 4 && AlertClass.values().map { it.title }.toSet().size == 4 &&
                 AlertClass.values().none { it.channel in AlertTones.RETIRED_CHANNELS })
+        check("alert kinds: each kind inherits the setting of the old channel that carried it", AlertTones.retiredChannelFor(AlertClass.CAMERA) == "police" &&
+            AlertClass.values().filter { it != AlertClass.CAMERA }.all { AlertTones.retiredChannelFor(it) == "alerts" } && AlertClass.values().all { AlertTones.retiredChannelFor(it) in AlertTones.RETIRED_CHANNELS })
         check("alert kinds: sounds spread across the phone's list; too few sounds -> default for all", AlertTones.spread(4) == listOf(0, 1, 2, 3) &&
             AlertTones.spread(12) == listOf(0, 3, 6, 9) && AlertTones.spread(13) == listOf(0, 3, 6, 9) && AlertTones.spread(3) == listOf(null, null, null, null) && AlertTones.spread(0).all { it == null },
             AlertTones.spread(13))

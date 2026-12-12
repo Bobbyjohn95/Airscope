@@ -37,12 +37,19 @@ object Notifier {
         // a channel's sound and vibration at creation (after that only the person can change them), so the choice below
         // only matters the first time; later calls just keep names and descriptions current.
         nm.createNotificationChannelGroup(NotificationChannelGroup(AlertTones.GROUP, "Alerts by kind"))
-        val sounds = notificationSounds(ctx)
+        val missing = AlertClass.values().filter { nm.getNotificationChannel(it.channel) == null }
+        // The sound list is read only when a kind's channel has yet to be made (first start after the update): it is a
+        // media query, and Android ignores a sound passed for a channel that already exists.
+        val sounds = if (missing.isEmpty()) emptyList() else notificationSounds(ctx)
         val picks = AlertTones.spread(sounds.size)
         val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+        // A kind the person had turned down or off on the old channels stays that way on its new channel.
+        val oldImportance = AlertTones.RETIRED_CHANNELS.associateWith { nm.getNotificationChannel(it)?.importance }
         for (c in AlertClass.values()) {
+            val inherited = oldImportance[AlertTones.retiredChannelFor(c)]
+            val importance = if (c in missing && inherited != null && inherited < NotificationManager.IMPORTANCE_HIGH) inherited else NotificationManager.IMPORTANCE_HIGH
             nm.createNotificationChannel(
-                NotificationChannel(c.channel, c.title, NotificationManager.IMPORTANCE_HIGH).apply {
+                NotificationChannel(c.channel, c.title, importance).apply {
                     description = c.description
                     group = AlertTones.GROUP
                     enableVibration(true)
@@ -77,11 +84,13 @@ object Notifier {
         val rm = RingtoneManager(ctx).apply { setType(RingtoneManager.TYPE_NOTIFICATION) }
         val c = rm.cursor
         val out = ArrayList<Pair<String, Uri>>()
-        for (i in 0 until c.count) {
-            if (!c.moveToPosition(i)) break
-            val title = c.getString(RingtoneManager.TITLE_COLUMN_INDEX) ?: continue
-            out += title to rm.getRingtoneUri(i)
-        }
+        try {
+            for (i in 0 until c.count) {
+                if (!c.moveToPosition(i)) break
+                val title = c.getString(RingtoneManager.TITLE_COLUMN_INDEX) ?: continue
+                out += title to rm.getRingtoneUri(i)
+            }
+        } finally { c.close() }
         out.sortedBy { it.first.lowercase() }.map { it.second }
     }.getOrDefault(emptyList())
 
@@ -158,6 +167,7 @@ object Notifier {
 
     /** Called from the engine thread with a live Device. */
     fun deviceAlert(ctx: Context, d: Device, distText: String) {
+        val cls = AlertTones.classify(d)
         val title = when {
             d.category == Category.POLICE -> when {
                 d.label.startsWith("Axon") -> "Police equipment nearby (Axon)"
@@ -168,14 +178,14 @@ object Notifier {
                 else -> d.label + " nearby"
             }
             d.category == Category.DRONE -> "Drone nearby: ${d.label}"
-            d.bleType in Classifier.TRACKERS && d.level == Level.HIGH -> "Tracker may be traveling with you"
+            d.bleType in Classifier.TRACKERS && cls == AlertClass.FOLLOWING -> "Tracker has moved with you"
             d.bleType in Classifier.TRACKERS -> "Tracker detected nearby"
             else -> "High-risk signal: ${d.displayName()}"
         }
         val text = "${d.displayName()} · ${d.smoothRssi} dBm · $distText\n" + d.flags.joinToString(" · ") +
             "\n\nTap to open and track its signal."
         val id = slotId(1000, 15, d.key)
-        val ch = AlertTones.classify(d.category, d.bleType, d.level, d.secTags).channel
+        val ch = cls.channel
         post(ctx, ch, id, title, text, openApp(ctx, id, d.key), group = "devices")
     }
 

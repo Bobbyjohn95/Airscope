@@ -154,6 +154,12 @@ class DeviceStore {
             }
             if (!d.alerted && Heuristics.wantsAlert(d)) {
                 d.alerted = true
+                d.alertedFollowing = AlertTones.classify(d) == AlertClass.FOLLOWING
+                alerts += d
+            } else if (d.alerted && !d.alertedFollowing && Heuristics.wantsAlert(d) && AlertTones.classify(d) == AlertClass.FOLLOWING) {
+                // Already told about it as something nearby; now it is following you. That is worth one more alert
+                // (the following kind), and only one.
+                d.alertedFollowing = true
                 alerts += d
             }
         }
