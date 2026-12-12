@@ -436,13 +436,6 @@ if [ -n "$CHANS" ]; then
   note "  alert channels: $CHANS"
   for k in following attack camera watch; do echo "$CHANS" | grep -q "alerts_$k" || note "WARN: alert channel alerts_$k missing"; done
 else note "  (alert channels not found in dumpsys notification: format may differ; check notification-state.txt)"; fi
-# Posted records print the channel either as "Notification(channel=alerts_camera" or as "mChannel=NotificationChannel{mId='alerts_camera'".
-POSTED=$(tr -d '\r' < "$OUT/notification-state.txt" | grep -oE "[cC]hannel=(NotificationChannel\{mId=')?alerts_[a-z]+" | grep -oE "alerts_[a-z]+" | sort | uniq -c | tr -s ' ' | tr '\n' ';')
-if [ -n "$POSTED" ]; then
-  note "  alerts posted by kind (records can repeat across dump sections): $POSTED"
-  # The simulated drive passes a mapped Flock camera: that alert must have gone out on the camera kind.
-  echo "$POSTED" | grep -q "alerts_camera" && note "  camera alert on the camera channel ✓" || note "WARN: no alert on alerts_camera although the drive passes a mapped camera (check 14-trip-report.txt for a camera alert)"
-else note "  (no posted alert records found in the dump: check notification-state.txt)"; fi
 if tap "MORE ▾"; then
   screen_text > "$OUT/11k-more-menu.txt"
   grep -q "Alert sounds" "$OUT/11k-more-menu.txt" && note "  MORE has 'Alert sounds & vibration…' ✓" || note "  (Alert sounds line not in the menu dump: dumps are flaky)"
@@ -533,6 +526,17 @@ else
   if dialog_up; then adb shell input keyevent 4; sleep 1; fi
 fi
 shot 15-after-report
+# Alert kinds, second look: the mapped-camera alert often fires late in the run (the camera map loads slowly on the
+# runner), so the posted records are read here, at the very end. Records print the channel as
+# "Notification(channel=alerts_camera" or "mChannel=NotificationChannel{mId='alerts_camera'"; the dismissed-archive
+# section repeats them, so counts can be inflated.
+adb shell dumpsys notification --noredact > "$OUT/notification-state-end.txt" 2>/dev/null || adb shell dumpsys notification > "$OUT/notification-state-end.txt" 2>/dev/null || true
+POSTED=$(tr -d '\r' < "$OUT/notification-state-end.txt" | grep -oE "[cC]hannel=(NotificationChannel\{mId=')?alerts_[a-z]+" | grep -oE "alerts_[a-z]+" | sort | uniq -c | tr -s ' ' | tr '\n' ';')
+if [ -n "$POSTED" ]; then
+  note "  alerts posted by kind: $POSTED"
+  echo "$POSTED" | grep -q "alerts_camera" && note "  camera alert on the camera channel ✓" || note "WARN: alerts were posted but none on alerts_camera (check 14-trip-report.txt for a camera alert)"
+elif grep -q "Mapped cameras alerted: [1-9]" "$OUT/14-trip-report.txt" 2>/dev/null; then note "WARN: the trip report counts a camera alert but no alert record is in the notification dump (check notification-state-end.txt)"
+else note "  (no alert posted this run: no camera alert in the trip report either)"; fi
 
 note "== results =="
 adb logcat -d -v time > "$OUT/logcat-full.txt"
