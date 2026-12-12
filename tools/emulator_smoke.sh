@@ -429,6 +429,20 @@ elif grep -q "Drive mode" "$OUT/11j-home-mode.txt"; then note "  modes: still Dr
 elif grep -q "Walk mode" "$OUT/11j-home-mode.txt"; then note "WARN: a place was marked here but the stats line says Walk mode (check 11h-places-added.png: was the place saved?)"
 else note "  modes: stats line not in the dump after marking a place (dumps are flaky)"; fi
 
+note "-- alert kinds (v3.3.2): four channels with their own vibration + sound; the Flock alert must sit on the camera channel"
+adb shell dumpsys notification --noredact > "$OUT/notification-state.txt" 2>/dev/null || adb shell dumpsys notification > "$OUT/notification-state.txt" 2>/dev/null || true
+CHANS=$(tr -d '\r' < "$OUT/notification-state.txt" | grep -oE "mId='?alerts_[a-z]+" | sed "s/mId='\{0,1\}//" | sort -u | tr '\n' ' ')
+if [ -n "$CHANS" ]; then note "  alert channels: $CHANS"; echo "$CHANS" | grep -q "alerts_following" && echo "$CHANS" | grep -q "alerts_camera" || note "WARN: not all four alert channels exist"
+else note "  (alert channels not found in dumpsys notification: format may differ; check notification-state.txt)"; fi
+if tr -d '\r' < "$OUT/notification-state.txt" | grep -qE "mId='?(alerts|police)'? "; then note "WARN: a retired alert channel (alerts/police) still exists"; fi
+POSTED=$(tr -d '\r' < "$OUT/notification-state.txt" | grep -oE "[cC]hannel=(NotificationChannel\{)?mId='?alerts_[a-z]+" | grep -oE "alerts_[a-z]+" | sort | uniq -c | tr -s ' ' | tr '\n' ';')
+[ -n "$POSTED" ] && note "  alerts posted by kind: $POSTED"
+if tap "MORE ▾"; then
+  screen_text > "$OUT/11k-more-menu.txt"
+  grep -q "Alert sounds" "$OUT/11k-more-menu.txt" && note "  MORE has 'Alert sounds & vibration…' ✓" || note "  (Alert sounds line not in the menu dump: dumps are flaky)"
+  if tap "Alert sounds" contains; then sleep 2; shot 11k-alert-settings; adb shell input keyevent 4; sleep 1; ensure_app; else adb shell input keyevent 4; sleep 1; fi
+fi
+
 note "-- web HUD"
 ensure_app
 if tap "HUD"; then HUD_OPENED=1; else HUD_OPENED=; fi; sleep 3

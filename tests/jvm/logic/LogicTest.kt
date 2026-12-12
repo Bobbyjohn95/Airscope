@@ -1388,6 +1388,34 @@ fun main() {
         check("modes: tap cycle auto -> Walk -> Drive -> Home -> auto", seen == listOf("WALK", "DRIVE", "HOME", "auto"), seen)
     }
 
+    run { // v3.3.2 alert kinds: each alert goes to the channel whose buzz says what it is
+        val cl = AlertTones::classify
+        check("alert kinds: a device following you is FOLLOWING, whatever else it is", cl(Category.POLICE, "", Level.HIGH, listOf("following")) == AlertClass.FOLLOWING &&
+            cl(Category.PHONE, "", Level.MEDIUM, listOf("following", "attack-tool")) == AlertClass.FOLLOWING)
+        check("alert kinds: a HIGH tracker ('may be traveling with you') is FOLLOWING", cl(Category.TRACKER, Classifier.TILE, Level.HIGH, emptyList()) == AlertClass.FOLLOWING)
+        check("alert kinds: a tracker merely nearby is WATCH", cl(Category.TRACKER, Classifier.TILE, Level.MEDIUM, emptyList()) == AlertClass.WATCH &&
+            cl(Category.TRACKER, Classifier.DULT, Level.LOW, emptyList()) == AlertClass.WATCH)
+        check("alert kinds: attack tools and evil twins are ATTACK", cl(Category.NETWORK, "", Level.HIGH, listOf("attack-tool")) == AlertClass.ATTACK &&
+            cl(Category.NETWORK, "", Level.MEDIUM, listOf("evil-twin", "weak-wifi")) == AlertClass.ATTACK)
+        check("alert kinds: police equipment and drones are CAMERA", cl(Category.POLICE, "", Level.HIGH, emptyList()) == AlertClass.CAMERA &&
+            cl(Category.DRONE, "", Level.MEDIUM, emptyList()) == AlertClass.CAMERA)
+        check("alert kinds: a watched phone, a new-here device, a weak network are WATCH", cl(Category.PHONE, "", Level.LOW, emptyList()) == AlertClass.WATCH &&
+            cl(Category.PHONE, "", Level.MEDIUM, listOf("new-here")) == AlertClass.WATCH && cl(Category.NETWORK, "", Level.MEDIUM, listOf("weak-wifi")) == AlertClass.WATCH)
+        check("alert kinds: BLE spam and Wi-Fi disruption events are ATTACK, anything else WATCH",
+            AlertTones.eventClass("BLE-SPAM") == AlertClass.ATTACK && AlertTones.eventClass("WIFI-DISRUPT") == AlertClass.ATTACK && AlertTones.eventClass("OTHER") == AlertClass.WATCH)
+        val pats = AlertClass.values().map { it.vibration.toList() }
+        check("alert kinds: four different vibration patterns, each starting at once and under 2 s", pats.toSet().size == 4 &&
+            AlertClass.values().all { it.vibration[0] == 0L && it.vibration.size % 2 == 0 && it.vibration.sum() < 2000 }, pats)
+        check("alert kinds: pulse counts differ (3 long / 4 fast / 1 / 2)", AlertClass.values().map { it.vibration.size / 2 } == listOf(3, 4, 1, 2))
+        check("alert kinds: channel ids and titles are unique and none is a retired id",
+            AlertClass.values().map { it.channel }.toSet().size == 4 && AlertClass.values().map { it.title }.toSet().size == 4 &&
+                AlertClass.values().none { it.channel in AlertTones.RETIRED_CHANNELS })
+        check("alert kinds: sounds spread across the phone's list; too few sounds -> default for all", AlertTones.spread(4) == listOf(0, 1, 2, 3) &&
+            AlertTones.spread(12) == listOf(0, 3, 6, 9) && AlertTones.spread(13) == listOf(0, 3, 6, 9) && AlertTones.spread(3) == listOf(null, null, null, null) && AlertTones.spread(0).all { it == null },
+            AlertTones.spread(13))
+        check("alert kinds: spread picks never repeat or run past the list", (4..40).all { n -> val p = AlertTones.spread(n).map { it!! }; p.toSet().size == 4 && p.all { it in 0 until n } })
+    }
+
     println(if (failures == 0) "ALL LOGIC TESTS PASSED" else "$failures FAILURE(S)")
     if (failures > 0) throw AssertionError("$failures test failure(s)")
 }

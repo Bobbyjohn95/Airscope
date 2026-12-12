@@ -7,14 +7,17 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.app.NotificationChannelGroup
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 
 object Notifier {
     private const val CH_SCAN = "scan"
-    private const val CH_ALERT = "alerts"
-    private const val CH_POLICE = "police"
     private const val CH_UPDATE = "updates"
     private const val CH_TRIP = "trips"
     const val EXTRA_SELECT = "select_key"
@@ -30,16 +33,26 @@ object Notifier {
                 description = "Shown while AirScope is scanning"; setShowBadge(false)
             },
         )
-        nm.createNotificationChannel(
-            NotificationChannel(CH_ALERT, "Tracker & threat alerts", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Trackers following you and high-risk signals"; enableVibration(true)
-            },
-        )
-        nm.createNotificationChannel(
-            NotificationChannel(CH_POLICE, "Police, ALPR & drone alerts", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Flock / ALPR cameras, Axon equipment, gunshot detectors, drones"; enableVibration(true)
-            },
-        )
+        // v3.3.2: one channel per alert kind, each with its own vibration pattern and sound (AlertTones). Android fixes
+        // a channel's sound and vibration at creation (after that only the person can change them), so the choice below
+        // only matters the first time; later calls just keep names and descriptions current.
+        nm.createNotificationChannelGroup(NotificationChannelGroup(AlertTones.GROUP, "Alerts by kind"))
+        val sounds = notificationSounds(ctx)
+        val picks = AlertTones.spread(sounds.size)
+        val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+        for (c in AlertClass.values()) {
+            nm.createNotificationChannel(
+                NotificationChannel(c.channel, c.title, NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = c.description
+                    group = AlertTones.GROUP
+                    enableVibration(true)
+                    vibrationPattern = c.vibration
+                    val uri = picks[c.ordinal]?.let { sounds.getOrNull(it) } ?: Settings.System.DEFAULT_NOTIFICATION_URI
+                    setSound(uri, attrs)
+                },
+            )
+        }
+        for (old in AlertTones.RETIRED_CHANNELS) runCatching { nm.deleteNotificationChannel(old) }
         nm.createNotificationChannel(
             NotificationChannel(CH_UPDATE, "App updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "New AirScope builds from GitHub"
@@ -55,6 +68,26 @@ object Notifier {
     fun canPost(ctx: Context): Boolean =
         Build.VERSION.SDK_INT < 33 ||
             ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * The phone's own notification sounds, sorted by title, so the four alert kinds can each take a different one.
+     * Reads the system sound list only (no storage permission involved); any failure means "use the default".
+     */
+    private fun notificationSounds(ctx: Context): List<Uri> = runCatching {
+        val rm = RingtoneManager(ctx).apply { setType(RingtoneManager.TYPE_NOTIFICATION) }
+        val c = rm.cursor
+        val out = ArrayList<Pair<String, Uri>>()
+        for (i in 0 until c.count) {
+            if (!c.moveToPosition(i)) break
+            val title = c.getString(RingtoneManager.TITLE_COLUMN_INDEX) ?: continue
+            out += title to rm.getRingtoneUri(i)
+        }
+        out.sortedBy { it.first.lowercase() }.map { it.second }
+    }.getOrDefault(emptyList())
+
+    /** The phone's settings page for this app's notification channels (sound + vibration per alert kind). */
+    fun alertSettingsIntent(ctx: Context): Intent =
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
 
     fun openApp(ctx: Context, requestCode: Int, selectKey: String?): PendingIntent {
         val i = Intent(ctx, MainActivity::class.java)
@@ -142,7 +175,7 @@ object Notifier {
         val text = "${d.displayName()} · ${d.smoothRssi} dBm · $distText\n" + d.flags.joinToString(" · ") +
             "\n\nTap to open and track its signal."
         val id = slotId(1000, 15, d.key)
-        val ch = if (d.category == Category.POLICE || d.category == Category.DRONE) CH_POLICE else CH_ALERT
+        val ch = AlertTones.classify(d.category, d.bleType, d.level, d.secTags).channel
         post(ctx, ch, id, title, text, openApp(ctx, id, d.key), group = "devices")
     }
 
@@ -154,7 +187,7 @@ object Notifier {
             else -> "Security event"
         }
         val id = slotId(300_000, 8, e.kind + e.time)
-        post(ctx, CH_ALERT, id, title, e.text + "\n\nMORE → Security log has the details.", openApp(ctx, id, null), timeoutMs = 30 * 60_000L, group = "security")
+        post(ctx, AlertTones.eventClass(e.kind).channel, id, title, e.text + "\n\nMORE → Security log has the details.", openApp(ctx, id, null), timeoutMs = 30 * 60_000L, group = "security")
     }
 
     fun alprAlert(ctx: Context, h: AlprHit, course: Double?) {
@@ -168,7 +201,7 @@ object Notifier {
         ).joinToString("\n")
         val id = slotId(200_000, 8, "MAP:${a.id}")
         // A passed camera stops mattering after a while: the alert clears itself after 20 minutes.
-        post(ctx, CH_POLICE, id, title, text, openApp(ctx, id, "MAP:${a.id}"), timeoutMs = 20 * 60_000L, group = "alpr")
+        post(ctx, AlertClass.CAMERA.channel, id, title, text, openApp(ctx, id, "MAP:${a.id}"), timeoutMs = 20 * 60_000L, group = "alpr")
     }
 
     /** The scan ended while you were not looking at the app: one silent summary, tap for the full report. */

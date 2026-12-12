@@ -476,6 +476,7 @@ class MainActivity : Activity() {
         pm.menu.add(0, 11, 0, "Watch rules…")
         pm.menu.add(0, 17, 0, Modes.menuLine(Engine.scanMode, Engine.modeAuto, Engine.currentModeSettings()))
         pm.menu.add(0, 12, 0, "Alerts in ${Engine.scanMode.label} mode: " + Modes.ALERT_WORDS[Heuristics.alertLevel] + " (tap to change)")
+        pm.menu.add(0, 18, 0, "Alert sounds & vibration…")
         pm.menu.add(0, 8, 0, "Diagnostics")
         pm.menu.add(0, 9, 0, "Offline map for this area…")
         pm.menu.add(0, 6, 0, "About & limits")
@@ -498,6 +499,8 @@ class MainActivity : Activity() {
                 14 -> showSecurityLog()
                 15 -> showPlaces()
                 17 -> cycleScanMode()
+                18 -> runCatching { startActivity(Notifier.alertSettingsIntent(this)) }
+                    .onFailure { toast("Open the phone's Settings → Apps → AirScope → Notifications to set a sound per alert kind") }
                 16 -> if (Engine.running) Engine.tripNow { r -> ui.post { (r ?: Engine.lastTrip)?.let { if (!isDestroyed) showTrip(it) } } }
                       else Engine.lastTrip?.let { showTrip(it) } ?: toast("No trip yet: a report is made when a scan ends (STOP)")
             }

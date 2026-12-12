@@ -4,6 +4,24 @@ A personal signal-observation app for the Pixel 8 Pro (Android 10+, GrapheneOS-f
 It **only listens**. It reads Wi-Fi beacons and Bluetooth LE advertisements that devices already
 broadcast. It never connects to, jams, deauths or transmits to anything.
 
+## What's new in v3.3.2: a buzz you can tell apart without looking
+- **Every alert now belongs to one of four kinds, and each kind has its own vibration pattern.** Three long pulses
+  mean something is following you (a device that keeps turning up where you are, or a tracker riding along). A fast
+  quadruple means an attack tool, a possible evil twin of a network you know, pairing spam or Wi-Fi disruption. One
+  firm pulse is a mapped camera, Flock / Axon / gunshot-detector equipment, a police vehicle or a drone. A short
+  double is a tracker merely nearby, a device you asked to watch, or anything else scored high-risk. The phone in your
+  pocket already says what it is about before you take it out.
+- **Each kind has its own sound, too.** AirScope picks four different ones from the sounds already on your phone the
+  first time it starts after this update, spread across the list so they sound unalike. It cannot know which you will
+  like: MORE → "Alert sounds & vibration…" opens the phone's own settings page for the four kinds, where you can pick
+  any sound, make one silent, or turn a kind off altogether. Nothing is played outside a notification you would have
+  got anyway; the rules for *whether* an alert fires are unchanged.
+- **What changed under the hood:** the two old notification channels ("Tracker & threat alerts", "Police, ALPR & drone
+  alerts") are replaced by the four kinds, grouped as "Alerts by kind"; a sound or importance you had set on the old two
+  does not carry over (Android fixes a channel's sound when it is created, so a new channel was the only way to give
+  each kind its own). No new permission, no new library, nothing new is collected. The look (icon, splash, palette)
+  is the last piece of v3.3 and comes next.
+
 ## What's new in v3.3.1: Walk, Drive and Home modes remember their own settings
 - **The app now knows which of three modes it is in**, picked from what it already knew: "inside a car" means
   **Drive**, being at one of your marked places means **Home**, anything else is **Walk**. The stats line under the
