@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ shows a system splash screen while the app starts: same black, the launcher icon in the
+         middle. No splash library, no extra activity. -->
+    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/airscope_bg</item>
+        <item name="android:colorBackground">@color/airscope_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowSplashScreenBackground">@color/airscope_bg</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/airscope_bg</item>
+    </style>
+</resources>

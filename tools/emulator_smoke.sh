@@ -212,6 +212,17 @@ tap "Done"
 sleep 2
 shot 02-main-idle
 
+note "-- the look (v3.3.3): launcher icon in the app drawer, then a cold start for the splash screen"
+adb shell input keyevent KEYCODE_HOME; sleep 1.5
+adb shell input swipe 540 1900 540 400 300; sleep 2
+shot 02b-launcher-drawer
+adb shell input keyevent KEYCODE_HOME; sleep 1
+adb shell am force-stop "$PKG"; sleep 1
+adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1; sleep 0.3
+shot 02c-splash
+sleep 4
+ensure_app
+
 note "-- start scanning, walk a 30 m loop for 45 s"
 tap "START"
 walk 45

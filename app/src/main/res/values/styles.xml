@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Always dark, whatever the system theme: the window is painted in the app's own black before the first
+         frame, so there is no light flash between the launcher and the HUD. -->
+    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/airscope_bg</item>
+        <item name="android:colorBackground">@color/airscope_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

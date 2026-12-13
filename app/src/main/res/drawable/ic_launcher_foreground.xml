@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive icon, foreground layer ("sweep"): the radar from the old icon, kept inside the 66 dp safe zone
+     (centre 54,54, radius 33) so no launcher shape cuts it. Colours are the app's palette (Ui in MapView3D.kt). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- sweep wedge: centre to 2 o'clock -->
+    <path android:fillColor="#5900E5FF" android:pathData="M54,54L78.2,40A28,28 0,0 0,54 26Z" />
+    <!-- outer ring -->
+    <path android:strokeColor="#00E5FF" android:strokeWidth="4" android:fillColor="#00000000"
+        android:pathData="M26,54a28,28 0,1 1,56 0a28,28 0,1 1,-56 0" />
+    <!-- inner ring -->
+    <path android:strokeColor="#1F6A7A" android:strokeWidth="2.5" android:fillColor="#00000000"
+        android:pathData="M39,54a15,15 0,1 1,30 0a15,15 0,1 1,-30 0" />
+    <!-- sweep line + centre -->
+    <path android:strokeColor="#00E5FF" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M54,54L78.2,40" />
+    <path android:fillColor="#00E5FF" android:pathData="M51,54a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <!-- a high-risk blip and a low-risk blip -->
+    <path android:fillColor="#FF3B5C" android:pathData="M64.5,42a3.5,3.5 0,1 1,7 0a3.5,3.5 0,1 1,-7 0" />
+    <path android:fillColor="#39FF88" android:pathData="M39.5,64a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0" />
+</vector>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mirrors Ui.BG / Ui.CYAN in MapView3D.kt: used where only XML can set a colour (window, splash, icon). -->
+    <color name="airscope_bg">#05090C</color>
+    <color name="airscope_cyan">#00E5FF</color>
+</resources>

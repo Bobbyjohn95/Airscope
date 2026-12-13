@@ -4,6 +4,16 @@ A personal signal-observation app for the Pixel 8 Pro (Android 10+, GrapheneOS-f
 It **only listens**. It reads Wi-Fi beacons and Bluetooth LE advertisements that devices already
 broadcast. It never connects to, jams, deauths or transmits to anything.
 
+## What's new in v3.3.3: an icon that fits the phone, and no flash on the way in
+- **A proper launcher icon.** The old icon was a flat square picture that the launcher squeezed into its circle; the new
+  one is built the way Android wants it (background and radar as separate layers), so it fills whatever shape your
+  launcher uses, moves with the launcher's icon animations, and on Android 13+ follows the "themed icons" setting with a
+  one-colour radar. Same radar, same colours as the app: cyan ring, the sweep, a red blip and a green one.
+- **Opening the app no longer flashes a light screen.** The window is painted in AirScope's own black before the first
+  frame, whatever the system theme, and on Android 12+ the system splash screen is black with the radar in the middle
+  instead of a white one. No splash library, no extra screen, nothing else changed: the HUD, map and web HUD already
+  shared one palette, so this is the last piece of v3.3.
+
 ## What's new in v3.3.2: a buzz you can tell apart without looking
 - **Every alert now belongs to one of four kinds, and each kind has its own vibration pattern.** Three long pulses
   mean something is following you (a device that keeps turning up where you are, or a tracker riding along). A fast
