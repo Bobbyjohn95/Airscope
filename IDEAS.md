@@ -62,7 +62,9 @@ the project log (and `docs/coworker-history.md` for the old ones), not here.
   model and marked places, each with its own scan radius + alert level, MORE → Mode line to pin one; opus review fixed a
   UI-thread log call, a lock gap and place-edge flapping). Alert kinds shipped 2026-12-12 as build 114 (AlertTones.kt: four
   channels, each with its own vibration pattern + sound; one more alert when "nearby" turns into "following"; opus review
-  moved tracker-following onto movement evidence and kept old-channel importance). Next: the look.*
+  moved tracker-following onto movement evidence and kept old-channel importance). The look shipped 2026-12-13 as build 117 (adaptive
+  launcher icon with background / radar / monochrome layers, always-dark window, Android 12+ splash in the app's black; the map, HUD and web
+  HUD already shared one palette). Item 4 complete.*
 
 ### 5. CI maintenance — GitHub Actions bump
 - checkout v5→v7, setup-java v5→v6, setup-python v5→v7, upload-artifact v4→v7, download-artifact v4→v8,
