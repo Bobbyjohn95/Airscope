@@ -8,6 +8,5 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowSplashScreenBackground">@color/airscope_bg</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">@color/airscope_bg</item>
     </style>
 </resources>
