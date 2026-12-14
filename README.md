@@ -10,7 +10,8 @@ broadcast. It never connects to, jams, deauths or transmits to anything.
   iPhone showed only the figures. It now shows the very same sentence at the top, in the same colour (cyan calm, amber
   watch, red alert), and the stats line says which mode the phone is in ("Drive mode", "Walk mode (pinned)"). The phone
   writes the sentence and the HUD repeats it: nothing is judged in the browser, so the two can never disagree. If the
-  connection drops, the sentence goes away with the live figures rather than sitting there stale. Nothing new is
+  phone stops answering, the sentence goes away rather than sitting there stale (the status line says "NO SIGNAL FROM
+  PHONE" as before). Nothing new is
   collected and nothing else changed.
 
 ## What's new in v3.3.3: an icon that fits the phone, and no flash on the way in

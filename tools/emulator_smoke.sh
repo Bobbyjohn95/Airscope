@@ -478,8 +478,9 @@ v = d.get('voice'); m = d.get('mode')
 if v and v.get('text') and v.get('tone') in ('CALM', 'WATCH', 'ALERT') and m:
     print('  HUD voice ✓', v['tone'], v['text'], '·', m, 'mode', '(auto)' if d.get('modeAuto') else '(pinned)')
 else:
-    print('  WARN: HUD state has no voice/mode:', v, m)
+    print('  FAIL: HUD state has no voice/mode:', v, m)
 PY
+  grep -q 'FAIL: HUD state has no voice' "$SUMMARY" && { note "FAIL: the HUD state must carry the phone's status sentence and mode"; FAIL=1; }
   # The emulator's own Wi-Fi (AndroidWifi, the network the emulator is joined to) must read as "joined", not as a
   # stranger's hotspot that followed the simulated drive (informational: the BSSID can be withheld on some images)
   python3 - "$OUT/hud-state.json" <<'PY' 2>&1 | tee -a "$SUMMARY"

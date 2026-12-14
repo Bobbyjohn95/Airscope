@@ -18,7 +18,7 @@
          calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 10px); max-width:720px; margin:0 auto; }
   h1 { font-size:16px; margin:0; letter-spacing:.08em; }
   /* The phone's own sentence (v3.3 status line), repeated here word for word; coloured by its tone. */
-  #voice { font-size:13px; margin:4px 0 2px; min-height:17px; color:var(--cyan); display:none; }
+  #voice { font-size:13px; margin:4px 0 2px; min-height:17px; color:var(--cyan); visibility:hidden; }
   #voice.CALM { color:var(--cyan); } #voice.WATCH { color:var(--amber); } #voice.ALERT { color:var(--red); }
   #status { color:var(--dim); font-size:12px; margin:2px 0 6px; min-height:16px; white-space:pre-wrap; }
   #status.warn { color:var(--amber); }
@@ -207,7 +207,9 @@
         avg:0, dist:Math.hypot(150 - mx, 121 - my), lo:0, hi:0, src:"GPS + mapped location", score:60, level:"HIGH",
         flags:["Mapped ALPR camera"], facts:[["Camera faces","270"]], angle:0, bearing:40, lat:P.lat(121), lon:P.lon(150), err:5, spots:0 });
       state.scanning = true; state.warning = null; state.env = "demo";
-      state.voice = { text:"Demo, quiet: " + (state.devices.length - 1) + " devices; a camera within 500 m; nothing following you so far.", tone:"WATCH" };
+      // Demo only: with a phone connected the sentence comes from the phone and is never built here
+      const nd = state.devices.length - 1;
+      state.voice = { text:`Demo, quiet: ${nd} device${nd === 1 ? "" : "s"}; a camera within 500 m; nothing following you so far.`, tone:"WATCH" };
       state.mode = "Walk"; state.modeAuto = true;
       if (!state.timeline.length) state.timeline = [
         { time:Date.now(), tag:"HIGH", text:"POLICE Axon police equipment [00:25:df:68:5d:1f]" },
@@ -570,7 +572,7 @@
     const v = source === "live" && Date.now() - lastOk > 6000 ? null : state.voice;
     $("voice").textContent = v ? v.text : "";
     $("voice").className = v ? v.tone : "";
-    $("voice").style.display = v ? "block" : "none";
+    $("voice").style.visibility = v ? "visible" : "hidden"; // the line keeps its place so the map does not jump
     $("status").textContent = s;
     $("status").className = state.warning ? "warn" : "";
 

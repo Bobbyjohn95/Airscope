@@ -84,8 +84,9 @@ fun main(args: Array<String>) {
         val vx = 30 / 9.5 * kotlin.math.cos(t / 9.5); val vy = -30 / 9.5 * kotlin.math.sin(t / 9.5)
         val crs = (Math.toDegrees(kotlin.math.atan2(vx, vy)) + 360) % 360
         Exporter.heading = { (crs + 15) % 360 to 12.0 }
-        json = Exporter.snapshotJson(Snapshot(now, true, null, views, store.timeline.toList(), Env.INDOOR, "1 mapped", "test map", i.toLong(),
-            myLat, myLon, 2.4, crs, 1, vx, vy, System.nanoTime(), "27/41 sats · L1+L5"))
+        val snap = Snapshot(now, true, null, views, store.timeline.toList(), Env.INDOOR, "1 mapped", "test map", i.toLong(),
+            myLat, myLon, 2.4, crs, 1, vx, vy, System.nanoTime(), "27/41 sats · L1+L5")
+        json = Exporter.snapshotJson(snap, StatusLine.fromSnapshot(snap, null, t * 3.0, settingKnown = true), "Walk", true)
         if (i % 10 == 0) {
             val errs = sims.mapNotNull { s -> store.devices[s.kind.name + ":" + s.id]?.track?.takeIf { it.located }?.let { tr -> "%s:%.0fm".format(s.id.takeLast(5), kotlin.math.hypot(P.x(tr.estLon) - s.x, P.y(tr.estLat) - s.y)) } }
             println("t=${t.toInt()}s located=${errs.size}/${sims.size} trueErr=$errs")

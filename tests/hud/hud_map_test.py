@@ -13,6 +13,10 @@ async def main():
         await page.goto("http://127.0.0.1:8787/?k=testkey123")
         await page.wait_for_timeout(4000)
         print("STATUS:", (await page.text_content("#status")).replace("\n", " | "))
+        voice = await page.text_content("#voice"); tone = await page.get_attribute("#voice", "class")
+        print("VOICE:", tone, voice)
+        assert voice.startswith("Indoors, ") and tone in ("CALM", "WATCH", "ALERT"), "the HUD must repeat the phone's status sentence"
+        assert "Walk mode" in (await page.text_content("#status")), "the HUD must show the phone's scan mode"
         await page.screenshot(path="/tmp/map3d.png")
         # one-finger drag (touch) pans and leaves follow mode
         box = await page.locator("#map").bounding_box()

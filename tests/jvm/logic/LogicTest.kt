@@ -1388,6 +1388,9 @@ fun main() {
         val js = MiniJson.parse(Exporter.snapshotJson(snap, line, "Drive", false)) as Map<*, *>
         val voice = js["voice"] as Map<*, *>
         check("hud json: voice text + tone and mode travel with the state", voice["text"] == line.text && voice["tone"] == "WATCH" && js["mode"] == "Drive" && js["modeAuto"] == false, js.keys)
+        val quoted = StatusLine.fromSnapshot(snap, "Mum's \"flat\" \\ annex", 5000.0, settingKnown = true)
+        val qjs = MiniJson.parse(Exporter.snapshotJson(snap, quoted, "Home", true)) as Map<*, *>
+        check("hud json: a place name with quotes and backslashes survives", ((qjs["voice"] as Map<*, *>)["text"] as String).startsWith("At Mum's \"flat\" \\ annex, quiet"), qjs["voice"])
         val plain = MiniJson.parse(Exporter.snapshotJson(snap)) as Map<*, *>
         check("hud json: without a voice the keys are null, not missing", plain.containsKey("voice") && plain["voice"] == null && plain["mode"] == null && plain["modeAuto"] == true)
     }
