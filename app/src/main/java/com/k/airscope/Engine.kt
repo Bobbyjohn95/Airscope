@@ -604,6 +604,6 @@ object Engine {
         )
         snapshot = s
         publishLan(now)
-        if (hudOn) snapshotJson = Exporter.snapshotJson(s)
+        if (hudOn) snapshotJson = Exporter.snapshotJson(s, StatusLine.fromSnapshot(s, hereName, tripMovedM, envAuto && s.hasFix), scanMode.label, modeAuto)
     }
 }

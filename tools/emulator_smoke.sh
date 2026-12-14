@@ -470,6 +470,16 @@ if [ -n "$URL" ]; then
   note "  HUD /api/state=$CODE  page=$PAGE  wrong-key=$BAD"
   python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print('  HUD JSON ok:', len(d.get('devices',[])), 'devices, me =', d.get('me'))" "$OUT/hud-state.json" 2>&1 | tee -a "$SUMMARY"
   [ "$CODE" = "200" ] && [ "$BAD" != "200" ] || { note "FAIL: HUD did not answer correctly"; FAIL=1; }
+  # v3.3.4: the HUD state carries the phone's own status sentence and scan mode, so the web HUD repeats them
+  python3 - "$OUT/hud-state.json" <<'PY' 2>&1 | tee -a "$SUMMARY"
+import json, sys
+d = json.load(open(sys.argv[1]))
+v = d.get('voice'); m = d.get('mode')
+if v and v.get('text') and v.get('tone') in ('CALM', 'WATCH', 'ALERT') and m:
+    print('  HUD voice ✓', v['tone'], v['text'], '·', m, 'mode', '(auto)' if d.get('modeAuto') else '(pinned)')
+else:
+    print('  WARN: HUD state has no voice/mode:', v, m)
+PY
   # The emulator's own Wi-Fi (AndroidWifi, the network the emulator is joined to) must read as "joined", not as a
   # stranger's hotspot that followed the simulated drive (informational: the BSSID can be withheld on some images)
   python3 - "$OUT/hud-state.json" <<'PY' 2>&1 | tee -a "$SUMMARY"

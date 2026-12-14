@@ -1366,6 +1366,32 @@ fun main() {
         check("status: an alert plus a camera, no all-clear", both.text == "On the road, busy: 24 devices; one device is following you; a camera within 500 m." && both.tone == StatusLine.Tone.ALERT, both.text)
     }
 
+    // ---- v3.3.4: the web HUD repeats the phone's sentence; one Snapshot -> Line mapping shared by screen and HUD
+    run {
+        val t = 1_700_000_000_000L
+        fun dev(id: String, kind: Kind = Kind.BLE, rssi: Int = -60, name: String = ""): Device =
+            Device(id, kind, t).apply { if (name.isNotEmpty()) this.name = name; addReading(rssi, t); addReading(rssi, t + 1000) }
+        val mine = dev("aa:00:00:00:00:01").apply { trusted = true }
+        val ignored = dev("aa:00:00:00:00:02").apply { priority = -1 }
+        val stranger = dev("aa:00:00:00:00:03")
+        val cam = AlprHit(Alpr(1, 0.0, 0.0, "ALPR", "Flock Safety", null, null), 200.0, 0.0)
+        val shot = AlprHit(Alpr(2, 0.0, 0.0, "gunshot_detector", null, null, null), 150.0, 0.0)
+        val views = listOf(mine, ignored, stranger).map { Snapshot.view(it, Env.OPEN, t + 1000, 33.92, -84.84) } + Snapshot.alprView(cam, t + 1000) + Snapshot.alprView(shot, t + 1000)
+        val snap = Snapshot(t, true, null, views, emptyList(), Env.OPEN, "", "", 1, 33.92, -84.84, 5.0, null, 0)
+        val line = StatusLine.fromSnapshot(snap, null, 5000.0, settingKnown = true)
+        check("hud voice: own and ignored gear still count as devices, a gunshot detector is not a camera", line.text == "Outside, quiet: 3 devices; a camera within 500 m; nothing flagged as following you.", line.text)
+        check("hud voice: tone follows the camera", line.tone == StatusLine.Tone.WATCH)
+        val atHome = StatusLine.fromSnapshot(snap, "Home", null, settingKnown = false)
+        check("hud voice: a marked place names itself, moved=null keeps 'so far'", atHome.text.startsWith("At Home, quiet: 3 devices;"), atHome.text)
+        val idle = StatusLine.fromSnapshot(Snapshot(t, false, null, views, emptyList(), Env.OPEN, "", "", 1, null, null, 0.0, null, 0), null, null, false)
+        check("hud voice: not scanning -> the idle sentence", idle.text == StatusLine.idle().text)
+        val js = MiniJson.parse(Exporter.snapshotJson(snap, line, "Drive", false)) as Map<*, *>
+        val voice = js["voice"] as Map<*, *>
+        check("hud json: voice text + tone and mode travel with the state", voice["text"] == line.text && voice["tone"] == "WATCH" && js["mode"] == "Drive" && js["modeAuto"] == false, js.keys)
+        val plain = MiniJson.parse(Exporter.snapshotJson(snap)) as Map<*, *>
+        check("hud json: without a voice the keys are null, not missing", plain.containsKey("voice") && plain["voice"] == null && plain["mode"] == null && plain["modeAuto"] == true)
+    }
+
     // ---- v3.3 modes: Walk / Drive / Home, each with its own radius + alert level
     run {
         check("modes: a car is Drive, even at a marked place next to the road", Modes.pick(Env.CAR, atPlace = true) == ScanMode.DRIVE && Modes.pick(Env.CAR, false) == ScanMode.DRIVE)

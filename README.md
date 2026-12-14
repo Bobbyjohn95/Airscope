@@ -4,6 +4,15 @@ A personal signal-observation app for the Pixel 8 Pro (Android 10+, GrapheneOS-f
 It **only listens**. It reads Wi-Fi beacons and Bluetooth LE advertisements that devices already
 broadcast. It never connects to, jams, deauths or transmits to anything.
 
+## What's new in v3.3.4: the web HUD says what the phone says
+- **The remote HUD now carries the phone's own status sentence.** Since v3.3 the phone's screen opens with one honest
+  line ("On the road, quiet: 1 device; 2 cameras within 500 m; nothing following you so far."); the web HUD on the
+  iPhone showed only the figures. It now shows the very same sentence at the top, in the same colour (cyan calm, amber
+  watch, red alert), and the stats line says which mode the phone is in ("Drive mode", "Walk mode (pinned)"). The phone
+  writes the sentence and the HUD repeats it: nothing is judged in the browser, so the two can never disagree. If the
+  connection drops, the sentence goes away with the live figures rather than sitting there stale. Nothing new is
+  collected and nothing else changed.
+
 ## What's new in v3.3.3: an icon that fits the phone, and no flash on the way in
 - **A proper launcher icon.** The old icon was a flat square picture that the launcher squeezed into its circle; the new
   one is built the way Android wants it (background and radar as separate layers), so it fills whatever shape your

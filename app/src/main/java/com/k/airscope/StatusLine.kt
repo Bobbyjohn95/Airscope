@@ -51,6 +51,16 @@ object StatusLine {
 
     fun idle(): Line = Line("Not listening. START and the radar says what it hears.", Tone.CALM)
 
+    /**
+     * The sentence for a [Snapshot], the one mapping the screen and the web HUD share, so both say the same thing.
+     * [settingKnown] = the setting came from a fresh fix (envAuto && hasFix), not a hand pick or a no-GPS guess.
+     */
+    fun fromSnapshot(s: Snapshot, place: String?, movedM: Double?, settingKnown: Boolean): Line = build(Facts(s.scanning, s.devices.map {
+        Item(it.kind, it.category, it.level, it.secTags, it.followM, it.dist, it.trusted || it.priority < 0, it.inRadius,
+            it.kind == Kind.WIFI && it.flags.any { f -> f.startsWith("Hotspot moving with you") }, it.bleTracker,
+            it.kind == Kind.MAP && it.mapType != "gunshot_detector")
+    }, s.env, s.hasFix, place, movedM, settingKnown))
+
     fun build(f: Facts): Line {
         if (!f.scanning) return idle()
         val real = f.items.filter { it.kind != Kind.MAP && it.inRadius }

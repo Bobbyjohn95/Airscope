@@ -180,9 +180,16 @@ object Exporter {
     @Volatile var elapsedNanos: () -> Long = { System.nanoTime() }
     private fun android_elapsedNanos() = elapsedNanos()
 
-    fun snapshotJson(s: Snapshot): String = buildString {
+    /**
+     * The web HUD's state. [voice] is the phone's own status sentence and [mode] its scan mode (v3.3), so the HUD
+     * repeats what the phone says instead of judging on its own; both absent when the caller has none (tests).
+     */
+    fun snapshotJson(s: Snapshot, voice: StatusLine.Line? = null, mode: String? = null, modeAuto: Boolean = true): String = buildString {
         append("{\"time\":").append(s.time)
         append(",\"scanning\":").append(s.scanning)
+        append(",\"voice\":").append(voice?.let { "{\"text\":${json(it.text)},\"tone\":${json(it.tone.name)}}" } ?: "null")
+        append(",\"mode\":").append(mode?.let { json(it) } ?: "null")
+        append(",\"modeAuto\":").append(modeAuto)
         append(",\"warning\":").append(s.warning?.let { json(it) } ?: "null")
         append(",\"env\":").append(json(s.env.label))
         append(",\"alpr\":").append(json(s.alprStatus))
