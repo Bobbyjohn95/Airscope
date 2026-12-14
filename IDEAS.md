@@ -64,7 +64,7 @@ the project log (and `docs/coworker-history.md` for the old ones), not here.
   channels, each with its own vibration pattern + sound; one more alert when "nearby" turns into "following"; opus review
   moved tracker-following onto movement evidence and kept old-channel importance). The look shipped 2026-12-13 as build 117 (adaptive
   launcher icon with background / radar / monochrome layers, always-dark window, Android 12+ splash in the app's black; the map, HUD and web
-  HUD already shared one palette). Item 4 complete.*
+  HUD already shared one palette). Item 4 complete. Follow-up shipped 2026-12-14 as build 120 (v3.3.4: the web HUD repeats the phone's status sentence and mode).*
 
 ### 5. CI maintenance — GitHub Actions bump
 - checkout v5→v7, setup-java v5→v6, setup-python v5→v7, upload-artifact v4→v7, download-artifact v4→v8,
