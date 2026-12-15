@@ -77,6 +77,11 @@ the project log (and `docs/coworker-history.md` for the old ones), not here.
 ### 6. Desktop beta — next steps
 - Places and the one-shot BLE spam watch on desktop; a real dBm reading on Windows (WlanAPI) instead of the signal
   percentage; mirror v3.1 trip report and v3.2 signatures as they land. Builds stay CI artifacts (nothing auto-installs).
+  *Status: started 2026-12-15 (desktop run 49619793341, green on Ubuntu + Windows): the shared HUD page's status sentence
+  now has a laptop version ("Around this computer, quiet: 6 devices; no GPS on a laptop, so following can't be judged."),
+  honest about what a laptop cannot tell (an open twin is amber, a tracker is "in range of this computer", never "near
+  you"); sonnet review adopted. Still to do: Places + one-shot BLE spam watch, WlanAPI dBm on Windows, trip report,
+  v3.2 signatures.*
 
 ## Done (shipped, kept short)
 - v2.7-v2.9 (Nov 2026): owner names, device linking across address changes, attack-tool signatures, evil twins,
