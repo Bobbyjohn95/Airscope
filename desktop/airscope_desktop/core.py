@@ -850,3 +850,40 @@ def estimate_distance(d: Device) -> Tuple[float, float, float, str]:
     m = 10 ** ((ref - d.avg) / (10 * n))
     m = max(0.3, min(m, 500.0))
     return m, m / 2.2, m * 2.2, f"signal strength ({d.avg} dBm, indoor model)"
+
+# ----------------------------------------------------------------------------- status line (StatusLine.kt, the laptop's share of it)
+
+def status_line(active: List[Device], scanning: bool = True, now: Optional[float] = None) -> Tuple[str, str]:
+    """One plain sentence for the top of the HUD, like the phone's v3.3 status line: (text, tone).
+
+    Tone is CALM, WATCH or ALERT, the HUD's own classes. Honest by construction: it repeats only what score() already
+    found (attack tools, an open copy of a secured network's name, a tracker that has stayed near for a while), and it
+    says that a laptop has no GPS, so nothing can be judged to be following you. Same crowd words as the phone
+    (quiet < 8, busy < 40, crowded)."""
+    if not scanning:
+        return "Not listening. Start a scan and the radar says what it hears.", "CALM"
+    setting = "Around this computer"
+    n = len(active)
+    if n == 0:
+        return f"{setting}: nothing heard yet.", "CALM"
+    crowd = "quiet" if n < 8 else "busy" if n < 40 else "crowded"
+    alerts: List[str] = []
+    tone = "CALM"
+    tools = sum(1 for d in active if "attack-tool" in d.sec_tags)
+    if tools:
+        alerts.append("an attack tool is in range" if tools == 1 else f"{tools} attack tools in range"); tone = "ALERT"
+    twins = sum(1 for d in active if d.kind == "WIFI" and any(x.startswith("Same name as a secured network nearby but open") for x in d.flags))
+    if twins:
+        alerts.append("an open copy of a secured network's name is nearby" if twins == 1 else f"{twins} open copies of secured networks' names nearby"); tone = "ALERT"
+    stayed = [d for d in active if d.kind == "BLE" and d.ble_type in TRACKERS and d.present_since and now is not None and now - d.present_since > PERSIST_S]
+    if stayed:
+        mins = int((now - max(d.present_since for d in stayed)) // 60) if len(stayed) == 1 else 0
+        alerts.append(f"a tracker has stayed near you for {mins} min" if len(stayed) == 1 else f"{len(stayed)} trackers have stayed near you")
+        if tone == "CALM":
+            tone = "WATCH"
+    parts = [f"{n} device" + ("" if n == 1 else "s")] + alerts[:2]
+    if len(alerts) > 2:
+        parts[-1] += f" and {len(alerts) - 2} more"
+    if not alerts:
+        parts.append("no GPS on a laptop, so following can't be judged")
+    return f"{setting}, {crowd}: " + "; ".join(parts) + ".", tone

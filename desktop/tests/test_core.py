@@ -206,6 +206,68 @@ class CoreTests(unittest.TestCase):
         self.assertTrue(lo < m < hi)
         self.assertTrue(st.is_active(d, t0 + 60)); self.assertFalse(st.is_active(d, t0 + 100))
 
+    def test_status_line(self):
+        t0 = 1_700_000_000.0
+        self.assertEqual(core.status_line([], True, t0), ("Around this computer: nothing heard yet.", "CALM"))
+        self.assertEqual(core.status_line([], False, t0)[1], "CALM")
+        self.assertTrue(core.status_line([], False, t0)[0].startswith("Not listening"))
+        st = core.DeviceStore()
+        quiet = []
+        for i in range(3):
+            d = st.upsert(f"a4:11:22:33:44:{i:02x}", "WIFI", t0)
+            d.name, d.security = f"HomeNet{i}", "[WPA2-PSK-CCMP][ESS]"
+            core.apply(d, core.classify_wifi(d.id, d.name, d.security, self.db))
+            d.add_reading(-70, t0)
+            quiet.append(d)
+        st.rescore(t0 + 1)
+        text, tone = core.status_line(st.active(t0 + 1), True, t0 + 1)
+        self.assertEqual(text, "Around this computer, quiet: 3 devices; no GPS on a laptop, so following can't be judged.")
+        self.assertEqual(tone, "CALM")
+        # an attack tool turns the line red and is named; the no-GPS clause gives way to the alert
+        p = st.upsert("00:13:37:aa:3f:2a", "WIFI", t0)
+        p.name, p.security = "Pineapple_3F2A", "[ESS]"
+        core.apply(p, core.classify_wifi(p.id, p.name, p.security, self.db))
+        p.add_reading(-60, t0)
+        st.rescore(t0 + 1)
+        text, tone = core.status_line(st.active(t0 + 1), True, t0 + 1)
+        self.assertEqual(text, "Around this computer, quiet: 4 devices; an attack tool is in range.")
+        self.assertEqual(tone, "ALERT")
+        # an open copy of a secured network's name (the evil-twin hint) is an alert too; two alerts, both named
+        tw = st.upsert("a4:11:22:33:55:00", "WIFI", t0)
+        tw.name, tw.security = "HomeNet0", "[ESS]"
+        core.apply(tw, core.classify_wifi(tw.id, tw.name, tw.security, self.db))
+        tw.add_reading(-60, t0)
+        st.rescore(t0 + 1)
+        text, tone = core.status_line(st.active(t0 + 1), True, t0 + 1)
+        self.assertEqual(text, "Around this computer, quiet: 5 devices; an attack tool is in range; an open copy of a secured network's name is nearby.")
+        self.assertEqual(tone, "ALERT")
+        # a tracker that has stayed near for a while is amber, and only once it has stayed (not on first sight)
+        st2 = core.DeviceStore()
+        tag = st2.upsert("c0:ff:ee:00:00:01", "BLE", t0)
+        tag.ble_type, tag.category = "Tile tracker", "TRACKER"
+        tag.add_reading(-70, t0)
+        st2.rescore(t0 + 1)
+        self.assertEqual(core.status_line(st2.active(t0 + 1), True, t0 + 1)[1], "CALM")
+        for k in range(1, 34):  # heard every 20 s for 11 min (a 2-min gap would start a new presence)
+            tag.add_reading(-70, t0 + 20 * k)
+        st2.rescore(t0 + 11 * 60 + 1)
+        text, tone = core.status_line(st2.active(t0 + 11 * 60 + 1), True, t0 + 11 * 60 + 1)
+        self.assertEqual(text, "Around this computer, quiet: 1 device; a tracker has stayed near you for 11 min.")
+        self.assertEqual(tone, "WATCH")
+        # crowd words match the phone: 8 = busy, 40 = crowded
+        st3 = core.DeviceStore()
+        for i in range(40):
+            d = st3.upsert(f"02:00:00:00:00:{i:02x}", "BLE", t0)
+            d.add_reading(-80, t0)
+        self.assertIn(", crowded: 40 devices", core.status_line(st3.active(t0), True, t0)[0])
+        self.assertIn(", busy: 8 devices", core.status_line(st3.active(t0)[:8], True, t0)[0])
+        # the HUD state carries it as voice + a null mode (the page shows nothing for null)
+        import json
+        from airscope_desktop.__main__ import state_json
+        j = json.loads(state_json(st, t0 + 1, "", True))
+        self.assertEqual(j["voice"]["tone"], "ALERT"); self.assertTrue(j["voice"]["text"].startswith("Around this computer"))
+        self.assertIsNone(j["mode"]); self.assertTrue(j["modeAuto"])
+
 
 if __name__ == "__main__":
     unittest.main()

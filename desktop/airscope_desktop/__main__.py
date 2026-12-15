@@ -69,9 +69,14 @@ def device_json(d: core.Device, now: float) -> str:
 
 
 def state_json(store: core.DeviceStore, now: float, warning: str, scanning: bool) -> str:
-    views = sorted(store.active(now), key=lambda d: (-d.score, core.estimate_distance(d)[0]))
-    return ('{"time":%d,"scanning":%s,"warning":%s,"env":"Home / indoor","alpr":"","mapStatus":"no map on a laptop (no GPS)","mapV":0,"me":null,"devices":[%s],"timeline":[%s]}'
-            % (int(now * 1000), "true" if scanning else "false", _json(warning) if warning else "null",
+    active = store.active(now)
+    views = sorted(active, key=lambda d: (-d.score, core.estimate_distance(d)[0]))
+    text, tone = core.status_line(active, scanning, now)
+    # voice = the sentence the HUD repeats at the top (same shape as the phone's; the browser never judges anything).
+    # mode is null: a laptop has no Walk / Drive / Home, and the HUD shows nothing for null.
+    return ('{"time":%d,"scanning":%s,"warning":%s,"env":"Home / indoor","alpr":"","mapStatus":"no map on a laptop (no GPS)","mapV":0,"me":null,'
+            '"voice":{"text":%s,"tone":%s},"mode":null,"modeAuto":true,"devices":[%s],"timeline":[%s]}'
+            % (int(now * 1000), "true" if scanning else "false", _json(warning) if warning else "null", _json(text), _json(tone),
                ",".join(device_json(d, now) for d in views),
                ",".join(_json({"time": int(t * 1000), "tag": tag, "text": text}) for t, tag, text in store.timeline[:60])))
 

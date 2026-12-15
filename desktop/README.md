@@ -11,6 +11,10 @@ separate program that shares the phone app's ideas, vendor tables and signatures
   SmartTag, Chipolo), cameras/IoT, vehicles, drones, police/Flock/Axon gear, attack hardware (Pineapple, deauther,
   Marauder, O.MG, Flipper Zero), owner names from device names, Wi-Fi security grades A–F, evil-twin hints.
 - Shows it in your browser at http://127.0.0.1:8787/ using the phone's HUD page (radar view, list, SECURITY chip).
+  The line at the top is the laptop's version of the phone's status sentence ("Around this computer, quiet: 6
+  devices; no GPS on a laptop, so following can't be judged."): red for an attack tool or an open copy of a secured
+  network's name, amber for a tracker that has stayed near you for a while, cyan otherwise. It repeats only what the
+  scorer found; nothing is judged in the browser.
 - **Mirror mode** shows the phone's live HUD instead: `--mirror http://<phone-ip>:8787/?k=<token>` (the address the
   phone shows under HUD).
 
