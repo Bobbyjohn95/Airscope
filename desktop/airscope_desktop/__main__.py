@@ -138,6 +138,10 @@ class Scanner:
 
         asyncio.run(run())
 
+    def scanning(self, now: float) -> bool:
+        """True while at least one radio is giving readings: a Wi-Fi list in the last minute, or BLE listening."""
+        return now - self.last_wifi <= 60 or self.ble_status == "listening"
+
     def warning(self, now: float) -> str:
         parts = []
         if now - self.last_wifi > 60:
@@ -163,7 +167,7 @@ def main(argv=None) -> int:
         now = time.time()
         sc.wifi_pass(now)
         sc.store.rescore(now)
-        print(state_json(sc.store, now, sc.warning(now), True))
+        print(state_json(sc.store, now, sc.warning(now), sc.scanning(now)))
         return 0
 
     state = HudState()
@@ -184,7 +188,7 @@ def main(argv=None) -> int:
                 with sc.lock:
                     for d in sc.store.rescore(now):
                         print(f"ALERT {d.level} {d.display_name()} [{d.id}] {'; '.join(d.flags)}")
-                    state.state_json = state_json(sc.store, now, sc.warning(now), True)
+                    state.state_json = state_json(sc.store, now, sc.warning(now), sc.scanning(now))
             time.sleep(1.0)
     except KeyboardInterrupt:
         httpd.shutdown()

@@ -5,7 +5,10 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+import json  # noqa: E402
+
 from airscope_desktop import core, scanners  # noqa: E402
+from airscope_desktop.__main__ import state_json  # noqa: E402
 
 NETSH = """
 Interface name : Wi-Fi
@@ -232,15 +235,27 @@ class CoreTests(unittest.TestCase):
         text, tone = core.status_line(st.active(t0 + 1), True, t0 + 1)
         self.assertEqual(text, "Around this computer, quiet: 4 devices; an attack tool is in range.")
         self.assertEqual(tone, "ALERT")
-        # an open copy of a secured network's name (the evil-twin hint) is an alert too; two alerts, both named
+        # an open network sharing a secured network's name is named too (amber on its own: a laptop cannot tell a twin
+        # from a guest portal); next to the attack tool the line stays red
         tw = st.upsert("a4:11:22:33:55:00", "WIFI", t0)
         tw.name, tw.security = "HomeNet0", "[ESS]"
         core.apply(tw, core.classify_wifi(tw.id, tw.name, tw.security, self.db))
         tw.add_reading(-60, t0)
         st.rescore(t0 + 1)
         text, tone = core.status_line(st.active(t0 + 1), True, t0 + 1)
-        self.assertEqual(text, "Around this computer, quiet: 5 devices; an attack tool is in range; an open copy of a secured network's name is nearby.")
+        self.assertEqual(text, "Around this computer, quiet: 5 devices; an attack tool is in range; an open network shares a secured network's name nearby.")
         self.assertEqual(tone, "ALERT")
+        twin_only = [d for d in st.active(t0 + 1) if d is not p]
+        text, tone = core.status_line(twin_only, True, t0 + 1)
+        self.assertEqual(text, "Around this computer, quiet: 4 devices; an open network shares a secured network's name nearby.")
+        self.assertEqual(tone, "WATCH")
+        # plurals, and "and N more" past two alerts
+        p2 = st.upsert("00:13:37:aa:3f:2b", "WIFI", t0)
+        p2.name, p2.security = "Pineapple_3F2B", "[ESS]"
+        core.apply(p2, core.classify_wifi(p2.id, p2.name, p2.security, self.db))
+        p2.add_reading(-60, t0)
+        st.rescore(t0 + 1)
+        self.assertIn("2 attack tools in range; an open network shares", core.status_line(st.active(t0 + 1), True, t0 + 1)[0])
         # a tracker that has stayed near for a while is amber, and only once it has stayed (not on first sight)
         st2 = core.DeviceStore()
         tag = st2.upsert("c0:ff:ee:00:00:01", "BLE", t0)
@@ -252,8 +267,20 @@ class CoreTests(unittest.TestCase):
             tag.add_reading(-70, t0 + 20 * k)
         st2.rescore(t0 + 11 * 60 + 1)
         text, tone = core.status_line(st2.active(t0 + 11 * 60 + 1), True, t0 + 11 * 60 + 1)
-        self.assertEqual(text, "Around this computer, quiet: 1 device; a tracker has stayed near you for 11 min.")
+        self.assertEqual(text, "Around this computer, quiet: 1 device; a tracker has been in range of this computer for 11 min.")
         self.assertEqual(tone, "WATCH")
+        # three alert kinds at once: two named, "and 1 more", red wins over amber
+        mixed = st.active(t0 + 1) + st2.active(t0 + 11 * 60 + 1)
+        text, tone = core.status_line(mixed, True, t0 + 11 * 60 + 1)
+        self.assertTrue(text.endswith("2 attack tools in range; an open network shares a secured network's name nearby and 1 more."), text)
+        self.assertEqual(tone, "ALERT")
+        # two trackers: no single duration is claimed
+        tag2 = st2.upsert("c0:ff:ee:00:00:02", "BLE", t0)
+        tag2.ble_type, tag2.category = "Samsung SmartTag", "TRACKER"
+        for k in range(0, 34):
+            tag2.add_reading(-70, t0 + 20 * k)
+        st2.rescore(t0 + 11 * 60 + 1)
+        self.assertIn("2 trackers have been in range of this computer for a while", core.status_line(st2.active(t0 + 11 * 60 + 1), True, t0 + 11 * 60 + 1)[0])
         # crowd words match the phone: 8 = busy, 40 = crowded
         st3 = core.DeviceStore()
         for i in range(40):
@@ -262,8 +289,6 @@ class CoreTests(unittest.TestCase):
         self.assertIn(", crowded: 40 devices", core.status_line(st3.active(t0), True, t0)[0])
         self.assertIn(", busy: 8 devices", core.status_line(st3.active(t0)[:8], True, t0)[0])
         # the HUD state carries it as voice + a null mode (the page shows nothing for null)
-        import json
-        from airscope_desktop.__main__ import state_json
         j = json.loads(state_json(st, t0 + 1, "", True))
         self.assertEqual(j["voice"]["tone"], "ALERT"); self.assertTrue(j["voice"]["text"].startswith("Around this computer"))
         self.assertIsNone(j["mode"]); self.assertTrue(j["modeAuto"])

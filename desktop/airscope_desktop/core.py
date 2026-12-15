@@ -853,15 +853,17 @@ def estimate_distance(d: Device) -> Tuple[float, float, float, str]:
 
 # ----------------------------------------------------------------------------- status line (StatusLine.kt, the laptop's share of it)
 
-def status_line(active: List[Device], scanning: bool = True, now: Optional[float] = None) -> Tuple[str, str]:
+def status_line(active: List[Device], scanning: bool, now: float) -> Tuple[str, str]:
     """One plain sentence for the top of the HUD, like the phone's v3.3 status line: (text, tone).
 
     Tone is CALM, WATCH or ALERT, the HUD's own classes. Honest by construction: it repeats only what score() already
-    found (attack tools, an open copy of a secured network's name, a tracker that has stayed near for a while), and it
-    says that a laptop has no GPS, so nothing can be judged to be following you. Same crowd words as the phone
-    (quiet < 8, busy < 40, crowded)."""
+    found (attack tools are red; an open network sharing a secured network's name is amber, since a laptop has no list
+    of networks you know, so it cannot tell an evil twin from a venue's guest portal; a tracker in range for 10+ min is
+    amber, since a laptop cannot tell "near you" from "a neighbour's tag"), and it says that a laptop has no GPS, so
+    nothing can be judged to be following you. Same crowd words as the phone (quiet < 8, busy < 40, crowded).
+    scanning=False means no radio is giving readings right now (the HUD's own warning line says which)."""
     if not scanning:
-        return "Not listening. Start a scan and the radar says what it hears.", "CALM"
+        return "Not listening: no Wi-Fi list and no Bluetooth yet (see the warning below).", "CALM"
     setting = "Around this computer"
     n = len(active)
     if n == 0:
@@ -874,11 +876,15 @@ def status_line(active: List[Device], scanning: bool = True, now: Optional[float
         alerts.append("an attack tool is in range" if tools == 1 else f"{tools} attack tools in range"); tone = "ALERT"
     twins = sum(1 for d in active if d.kind == "WIFI" and any(x.startswith("Same name as a secured network nearby but open") for x in d.flags))
     if twins:
-        alerts.append("an open copy of a secured network's name is nearby" if twins == 1 else f"{twins} open copies of secured networks' names nearby"); tone = "ALERT"
-    stayed = [d for d in active if d.kind == "BLE" and d.ble_type in TRACKERS and d.present_since and now is not None and now - d.present_since > PERSIST_S]
+        alerts.append("an open network shares a secured network's name nearby" if twins == 1 else f"{twins} open networks share secured networks' names nearby")
+        if tone == "CALM":
+            tone = "WATCH"
+    stayed = [d for d in active if d.kind == "BLE" and d.ble_type in TRACKERS and d.present_since and now - d.present_since > PERSIST_S]
     if stayed:
-        mins = int((now - max(d.present_since for d in stayed)) // 60) if len(stayed) == 1 else 0
-        alerts.append(f"a tracker has stayed near you for {mins} min" if len(stayed) == 1 else f"{len(stayed)} trackers have stayed near you")
+        if len(stayed) == 1:
+            alerts.append(f"a tracker has been in range of this computer for {int((now - stayed[0].present_since) // 60)} min")
+        else:
+            alerts.append(f"{len(stayed)} trackers have been in range of this computer for a while")
         if tone == "CALM":
             tone = "WATCH"
     parts = [f"{n} device" + ("" if n == 1 else "s")] + alerts[:2]
