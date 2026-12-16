@@ -80,8 +80,12 @@ the project log (and `docs/coworker-history.md` for the old ones), not here.
   *Status: started 2026-12-15 (desktop run 49619793341, green on Ubuntu + Windows): the shared HUD page's status sentence
   now has a laptop version ("Around this computer, quiet: 6 devices; no GPS on a laptop, so following can't be judged."),
   honest about what a laptop cannot tell (an open twin is amber, a tracker is "in range of this computer", never "near
-  you"); sonnet review adopted. Still to do: Places + one-shot BLE spam watch, WlanAPI dBm on Windows, trip report,
-  v3.2 signatures.*
+  you"); sonnet review adopted. 2026-12-16 (desktop run 49877319013): session report, the laptop's share of the trip
+  report, printed on Ctrl-C and live at /api/report (duration, addresses by kind, Bluetooth devices that came back,
+  trackers heard without a 2+ min gap, attack tools, open twins, access points by grade; "unknown" for anything that
+  needs GPS; says which radios listened and when the scan itself paused; broadcast names cleaned before they reach a
+  line); sonnet review adopted. Still to do: Places + one-shot BLE spam watch, WlanAPI dBm on Windows, v3.2
+  signatures (Meshtastic is already mirrored; check the rest).*
 
 ## Done (shipped, kept short)
 - v2.7-v2.9 (Nov 2026): owner names, device linking across address changes, attack-tool signatures, evil twins,
