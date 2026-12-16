@@ -84,6 +84,8 @@ def state_json(store: core.DeviceStore, now: float, warning: str, scanning: bool
 
 class Scanner:
     def __init__(self, db: core.VendorDb, ble: bool) -> None:
+        self.last_tick = 0.0  # the loop's last pass; a hole of 3+ min means the laptop slept or the loop stalled
+        self.paused_s = 0.0
         self.db = db
         self.store = core.DeviceStore()
         self.lock = threading.Lock()
@@ -143,6 +145,18 @@ class Scanner:
         """True while at least one radio is giving readings: a Wi-Fi list in the last minute, or BLE listening."""
         return now - self.last_wifi <= 60 or self.ble_status == "listening"
 
+    def tick(self, now: float) -> None:
+        if self.last_tick and now - self.last_tick >= core.RETURN_GAP_S:
+            self.paused_s += now - self.last_tick
+        self.last_tick = now
+
+    def radios(self) -> str:
+        wifi = self.wifi_status if self.last_wifi else "no list yet (" + self.wifi_status + ")"
+        return "Wi-Fi: " + wifi + " · Bluetooth: " + self.ble_status
+
+    def report(self, now: float, live: bool) -> str:
+        return core.session_report(self.store, now, live=live, radios=self.radios(), paused_s=self.paused_s)
+
     def warning(self, now: float) -> str:
         parts = []
         if now - self.last_wifi > 60:
@@ -162,6 +176,11 @@ def main(argv=None) -> int:
     ap.add_argument("--once", action="store_true", help="one Wi-Fi scan, print what was seen as JSON, exit (for tests)")
     args = ap.parse_args(argv)
 
+    # Names are broadcast by strangers and may not fit the console's codec (cp1252 when piped on Windows): never let
+    # one of them crash the report or an ALERT line.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     db = load_db()
     sc = Scanner(db, ble=not args.no_ble)
     if args.once:
@@ -184,13 +203,14 @@ def main(argv=None) -> int:
         while True:
             now = time.time()
             if not args.mirror:
+                sc.tick(now)
                 if now - sc.last_wifi >= 8:
                     sc.wifi_pass(now)
                 with sc.lock:
                     for d in sc.store.rescore(now):
                         print(f"ALERT {d.level} {d.display_name()} [{d.id}] {'; '.join(d.flags)}")
                     state.state_json = state_json(sc.store, now, sc.warning(now), sc.scanning(now))
-                    state.report_text = core.session_report(sc.store, now, live=True)
+                    state.report_text = sc.report(now, True)
             time.sleep(1.0)
     except KeyboardInterrupt:
         httpd.shutdown()
@@ -198,7 +218,8 @@ def main(argv=None) -> int:
             now = time.time()
             with sc.lock:
                 print("\nSession report: " + core.session_headline(sc.store, now))
-                print(core.session_report(sc.store, now))
+                print(sc.report(now, False))
+        httpd.server_close()
         return 0
 
 

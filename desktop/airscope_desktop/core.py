@@ -438,7 +438,7 @@ class Device:
     flags: List[str] = field(default_factory=list)
     sec_tags: List[str] = field(default_factory=list)
     alerted: bool = False
-    returns: int = 0  # times it came back after a 3+ min gap (the session report lists those)
+    returns: int = 0  # BLE only: times it came back after a 3+ min gap (the session report lists those)
 
     @property
     def key(self) -> str:
@@ -460,7 +460,9 @@ class Device:
     def add_reading(self, rssi: int, now: float) -> None:
         if now - self.last_seen > 120:
             self.present_since = now
-        if self.readings and now - self.last_seen > RETURN_GAP_S:
+        # Bluetooth only: a Wi-Fi list is refreshed at the OS's own pace (minutes apart on Windows while connected),
+        # so a gap there says nothing about the network.
+        if self.kind == "BLE" and self.readings and now - self.last_seen > RETURN_GAP_S:
             self.returns += 1
         self.rssi = rssi
         self.last_seen = now
@@ -919,6 +921,11 @@ def duration(seconds: float) -> str:
     return f"{m // 60} h {m % 60} min"
 
 
+def _clean(name: str, n: int) -> str:
+    """A broadcast name is attacker-chosen: keep printable characters only (no newlines, no terminal escapes), then cut."""
+    return "".join(ch for ch in name if ch.isprintable())[:n] or "?"
+
+
 def _stayed_trackers(devices: List[Device], now: float) -> List[Device]:
     """Trackers that were in range of this computer for 10+ min at a stretch (still in range, or at their last stretch)."""
     out = []
@@ -938,18 +945,20 @@ def session_headline(store: "DeviceStore", now: float) -> str:
     """The one line printed when the scan stops: '30 min · 12 devices · following unknown (no GPS) · 2 security findings'."""
     devices = list(store.devices.values())
     attack, twins = _security_rows(devices)
-    parts = [duration(now - store.session_start), _plural(store.heard, "device"), "following unknown (no GPS)"]
+    parts = [duration(now - store.session_start), _plural(store.heard, "address", "addresses"), "following unknown (no GPS)"]
     sec = len(attack) + len(twins)
     if sec:
         parts.append(_plural(sec, "security finding"))
     return " · ".join(parts)
 
 
-def session_report(store: "DeviceStore", now: float, live: bool = False) -> str:
+def session_report(store: "DeviceStore", now: float, live: bool = False, radios: Optional[str] = None, paused_s: float = 0.0) -> str:
     """Plain-words report of a scan session on this computer, shaped like the phone's trip report (Trip.kt) but honest
     about a laptop: no GPS, so no distance, no places, no "moved with you", no mapped cameras; nothing is kept between
     runs, so "first heard today" vs "known from earlier days" cannot be told. Counts and "unknown", never guesses.
-    live=True while the scan is still running ("so far")."""
+    live=True while the scan is still running ("so far"). radios = which radios were listened with (e.g. "Wi-Fi: NetworkManager's
+    list · Bluetooth: off (--no-ble)"), so an absence below is read against what could be heard. paused_s = seconds the scan loop
+    itself did not tick (laptop asleep, stalled radio): returns and stretches around a pause are our own downtime, not the device's."""
     devices = list(store.devices.values())
     start, end = store.session_start, now
     out: List[str] = []
@@ -958,6 +967,11 @@ def session_report(store: "DeviceStore", now: float, live: bool = False) -> str:
     out.append(("Session so far · " if live else "Session · ") + day + ", " + time.strftime("%H:%M", time.localtime(start)) + "–"
                + time.strftime("%H:%M", time.localtime(end)) + " (" + duration(end - start) + ")")
     out.append("Where: around this computer. A laptop has no GPS, so there is no distance, no places and no map.")
+    if radios:
+        out.append("Listened with: " + radios + ". Anything not listed below was not heard by those radios, which is not the same as not there.")
+    if paused_s >= RETURN_GAP_S:
+        out.append(f"The scan itself paused for {duration(paused_s)} in total (laptop asleep or a stalled radio): the time counts, and gaps around"
+                   " a pause are AirScope's own, not the devices'.")
     out.append("")
     if store.heard == 0:
         out.append("Devices: none heard.")
@@ -971,24 +985,25 @@ def session_report(store: "DeviceStore", now: float, live: bool = False) -> str:
         if forgotten > 0:
             kept.append(f"{forgotten} forgotten after 15 min out of range")
         out.append(f"Devices: {store.heard} heard · " + ", ".join(kept))
+        out.append("  Counted by address: a phone that rotates its Bluetooth address, or a router with several network names, counts more than once.")
+        if forgotten > 0:
+            out.append("  The lines below cover only the devices still remembered.")
         out.append("  Nothing is kept between runs, so AirScope can't tell which were new today and which it had met before.")
-        # Bluetooth only: a Wi-Fi list is refreshed at the OS's own pace (minutes apart on Windows while connected),
-        # so a gap there says nothing about the network.
-        back = sorted([d for d in devices if d.kind == "BLE" and d.returns > 0], key=lambda d: -d.returns)
+        back = sorted([d for d in devices if d.returns > 0], key=lambda d: -d.returns)
         if back:
-            out.append("  Came back after a 3+ min gap (Bluetooth): " + ", ".join(f"{d.display_name()[:28]} ({d.returns + 1}×)" for d in back[:4])
+            out.append("  Came back after a 3+ min gap (Bluetooth): " + ", ".join(f"{_clean(d.display_name(), 28)} (heard in {d.returns + 1} separate stretches)" for d in back[:4])
                        + (f" and {len(back) - 4} more" if len(back) > 4 else ""))
     out.append("")
     out.append("Followed you: unknown. A laptop has no GPS, so AirScope can't tell what moved with you.")
     trackers = [d for d in devices if d.ble_type in TRACKERS]
     if trackers:
-        out.append(f"  Trackers heard: {len(trackers)} (" + ", ".join(d.display_name()[:24] for d in trackers[:4]) + (", …" if len(trackers) > 4 else "") + ")")
+        out.append(f"  Trackers heard: {len(trackers)} (" + ", ".join(_clean(d.display_name(), 24) for d in trackers[:4]) + (", …" if len(trackers) > 4 else "") + ")")
         stayed = _stayed_trackers(devices, now)
         for d in stayed[:4]:
-            out.append(f"  • {d.display_name()[:32]} was in range of this computer for {int((d.last_seen - d.present_since) // 60)} min at a stretch"
+            out.append(f"  • {_clean(d.display_name(), 32)} was in range of this computer for {int((d.last_seen - d.present_since) // 60)} min at a stretch"
                        " · a neighbour's tag or one near you: a laptop can't tell; if it isn't yours, look for it")
         if not stayed:
-            out.append("  None of them stayed in range for more than 10 min at a stretch.")
+            out.append("  None of them was heard for more than 10 min without a gap of 2+ min (a tag heard rarely can still have been there).")
     out.append("")
     attack, twins = _security_rows(devices)
     if not attack and not twins:
@@ -996,19 +1011,19 @@ def session_report(store: "DeviceStore", now: float, live: bool = False) -> str:
     else:
         out.append("Security: " + _plural(len(attack) + len(twins), "finding"))
         for d in attack:
-            out.append(f"  • Attack / audit tool: {d.display_name()[:40]} (score {d.score})")
+            out.append(f"  • Attack / audit tool: {_clean(d.display_name(), 40)} (score {d.score})")
         for d in twins:
-            out.append(f"  • Open network with a secured network's name: {d.display_name()[:40]} (score {d.score}) · a venue's guest portal or an evil twin: a laptop can't tell")
+            out.append(f"  • Open network with a secured network's name: {_clean(d.display_name(), 40)} (score {d.score}) · a venue's guest portal or an evil twin: a laptop can't tell")
     nets = [d for d in devices if d.kind == "WIFI"]
     if nets:
         by_grade: Dict[str, int] = {}
         for d in nets:
             g = security_grade(d.security, d.wps)[0]
             by_grade[g] = by_grade.get(g, 0) + 1
-        out.append(f"Wi-Fi access points: {len(nets)} · grades " + ", ".join(f"{g} {by_grade[g]}" for g in sorted(by_grade)))
+        out.append(f"Wi-Fi access points: {len(nets)} · grades " + ", ".join(f"{g} {by_grade[g]}" for g in sorted(by_grade)) + " (A best, F open)")
         open_ = sum(1 for d in nets if security_label(d.security) == "OPEN")
         weak = sum(1 for d in nets if security_label(d.security) != "OPEN" and is_weak(d.security, d.wps))
-        bad = [x for x in (f"{open_} open" if open_ else "", f"{weak} weak (WEP, old WPA, or WPS on)" if weak else "") if x]
+        bad = [x for x in (f"{open_} open" if open_ else "", f"{weak} weak (WEP, WPA1, or old-cipher WPA2 with WPS)" if weak else "") if x]
         if bad:
             out.append("  " + ", ".join(bad) + ": don't send anything private over those.")
     out.append("Mapped cameras: not checked (no GPS on a laptop, so the camera map does not apply).")

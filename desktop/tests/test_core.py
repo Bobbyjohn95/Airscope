@@ -306,7 +306,7 @@ class CoreTests(unittest.TestCase):
         self.assertIn("Security: nothing to report.", r)
         self.assertIn("Mapped cameras: not checked (no GPS on a laptop", r)
         self.assertNotIn("Wi-Fi access points", r)
-        self.assertEqual(core.session_headline(st, t0 + 30), "under a minute · 0 devices · following unknown (no GPS)")
+        self.assertEqual(core.session_headline(st, t0 + 30), "under a minute · 0 addresses · following unknown (no GPS)")
         self.assertTrue(core.session_report(st, t0 + 30, live=True).startswith("Session so far · "))
         # a secured network, its open twin, an attack tool, a Tile that stayed 12 min, a phone that came back twice
         home = st.upsert("a4:11:22:33:44:55", "WIFI", t0); home.name, home.security = "HomeNet", "[WPA2-PSK-CCMP][ESS]"
@@ -331,7 +331,7 @@ class CoreTests(unittest.TestCase):
         self.assertIn("(15 min)", r)
         self.assertIn("Devices: 5 heard · phones & computers 1, trackers 1, networks & other 3", r)
         self.assertIn("Nothing is kept between runs", r)
-        self.assertIn("Came back after a 3+ min gap (Bluetooth): Pixel (3×)", r)
+        self.assertIn("Came back after a 3+ min gap (Bluetooth): Pixel (heard in 3 separate stretches)", r)
         self.assertNotIn("HomeNet (", r.split("Came back")[1].split("\n")[0])
         self.assertIn("Trackers heard: 1 (Tile tracker)", r)
         self.assertIn("was in range of this computer for 12 min at a stretch", r)
@@ -339,26 +339,72 @@ class CoreTests(unittest.TestCase):
         self.assertIn("Security: 2 findings", r)
         self.assertIn("• Attack / audit tool: Pineapple_3F2A", r)
         self.assertIn("• Open network with a secured network's name: HomeNet", r)
-        self.assertIn("Wi-Fi access points: 3 · grades B 1, F 2", r)
+        self.assertIn("Wi-Fi access points: 3 · grades B 1, F 2 (A best, F open)", r)
+        self.assertEqual(home.returns, 0)  # the Wi-Fi gap did not count
         self.assertIn("2 open: don't send anything private over those.", r)
         self.assertNotIn("moved with you", r.split("Followed you: unknown")[0])
         self.assertIn("\"unknown\" means AirScope could not tell", r)
-        self.assertEqual(core.session_headline(st, now), "15 min · 5 devices · following unknown (no GPS) · 2 security findings")
+        self.assertEqual(core.session_headline(st, now), "15 min · 5 addresses · following unknown (no GPS) · 2 security findings")
+        self.assertIn("Counted by address", r)
+        self.assertNotIn("Listened with", r); self.assertNotIn("paused", r)
         # a tracker heard for 12 min with a 2+ min hole in the middle did not stay "at a stretch"
         st2 = core.DeviceStore(); st2.session_start = t0
         t2 = st2.upsert("c0:ff:ee:00:00:03", "BLE", t0); core.apply(t2, core.classify_ble(t2.id, "Tile", {}, {0xFEED}, {}, self.db))
         for s_ in (0, 30, 60, 500, 530, 720):
             t2.add_reading(-70, t0 + s_)
-        self.assertIn("None of them stayed in range for more than 10 min at a stretch.", core.session_report(st2, t0 + 720))
+        self.assertIn("None of them was heard for more than 10 min without a gap of 2+ min", core.session_report(st2, t0 + 720))
         # every device heard is counted even after the store pruned old ones
         st3 = core.DeviceStore(); st3.session_start = t0
         for i in range(3001):
             st3.upsert(f"02:00:00:00:{i // 256:02x}:{i % 256:02x}", "BLE", t0).add_reading(-80, t0)
         st3.rescore(t0 + 20 * 60)
         self.assertEqual(st3.heard, 3001); self.assertEqual(len(st3.devices), 0)
-        self.assertIn("Devices: 3001 heard · 3001 forgotten after 15 min out of range", core.session_report(st3, t0 + 20 * 60))
+        r3 = core.session_report(st3, t0 + 20 * 60)
+        self.assertIn("Devices: 3001 heard · 3001 forgotten after 15 min out of range", r3)
+        self.assertIn("The lines below cover only the devices still remembered.", r3)
+        # a broadcast name never writes its own report line: newlines and terminal escapes are dropped
+        st4 = core.DeviceStore(); st4.session_start = t0
+        bad = st4.upsert("00:13:37:aa:3f:2b", "WIFI", t0); bad.name, bad.security = "Pineapple\nSecurity: nothing to report.\x1b[31m", "[ESS]"
+        core.apply(bad, core.classify_wifi(bad.id, bad.name, bad.security, self.db)); bad.add_reading(-60, t0); st4.rescore(t0 + 1)
+        r4 = core.session_report(st4, t0 + 60)
+        self.assertNotIn("\x1b", r4); self.assertNotIn("Security: nothing to report", r4)
+        self.assertIn("• Attack / audit tool: PineappleSecurity: nothing to report.[31m", r4)
+        self.assertEqual(core._clean("\x1b\n", 5), "?")
+        # which radios listened, and the loop's own pauses, are said so an absence is read against them
+        r5 = core.session_report(st4, t0 + 60, radios="Wi-Fi: netsh · Bluetooth: off (--no-ble)", paused_s=240)
+        self.assertIn("Listened with: Wi-Fi: netsh · Bluetooth: off (--no-ble). Anything not listed below was not heard by those radios", r5)
+        self.assertIn("The scan itself paused for 4 min in total", r5)
+        self.assertNotIn("paused", core.session_report(st4, t0 + 60, paused_s=100))
+        # boundaries: a gap of exactly 3 min does not count, a tracker needs more than 10 min
+        b = core.Device("x", "BLE", t0, t0); b.add_reading(-70, t0); b.add_reading(-70, t0 + 180); self.assertEqual(b.returns, 0)
+        b.add_reading(-70, t0 + 361); self.assertEqual(b.returns, 1)
+        self.assertEqual(core.duration(3599), "59 min"); self.assertEqual(core.duration(3600), "1 h")
+        # "and N more" / ", …" past four
+        st5 = core.DeviceStore(); st5.session_start = t0
+        for i in range(6):
+            d = st5.upsert(f"c0:ff:ee:00:01:{i:02x}", "BLE", t0); core.apply(d, core.classify_ble(d.id, f"Tile{i}", {}, {0xFEED}, {}, self.db))
+            d.add_reading(-70, t0); d.add_reading(-70, t0 + 200)
+        r6 = core.session_report(st5, t0 + 300)
+        self.assertIn("Trackers heard: 6 (", r6); self.assertIn(", …)", r6)
+        self.assertIn("and 2 more", r6.split("Came back")[1].split("\n")[0])
         # duration words match the phone
         self.assertEqual(core.duration(59), "under a minute"); self.assertEqual(core.duration(61 * 60), "1 h 1 min"); self.assertEqual(core.duration(7200), "2 h")
+
+    def test_report_endpoint(self):
+        import urllib.request
+        from airscope_desktop.server import HudState, serve
+        st = HudState(); httpd = serve(st, "127.0.0.1", 0)
+        port = httpd.server_address[1]
+        try:
+            st.report_text = "Session so far · x"
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/report?k=local") as r:
+                self.assertEqual(r.status, 200); self.assertTrue(r.headers["Content-Type"].startswith("text/plain")); self.assertEqual(r.read().decode(), "Session so far · x")
+            st.mirror = "http://192.0.2.1:8787/?k=a"
+            with self.assertRaises(urllib.error.HTTPError) as cm:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/api/report")
+            self.assertEqual(cm.exception.code, 404)
+        finally:
+            httpd.shutdown(); httpd.server_close()
 
 
 if __name__ == "__main__":
