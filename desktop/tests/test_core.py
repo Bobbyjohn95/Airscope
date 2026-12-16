@@ -293,6 +293,73 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(j["voice"]["tone"], "ALERT"); self.assertTrue(j["voice"]["text"].startswith("Around this computer"))
         self.assertIsNone(j["mode"]); self.assertTrue(j["modeAuto"])
 
+    def test_session_report(self):
+        t0 = 1_700_000_000.0
+        st = core.DeviceStore()
+        st.session_start = t0
+        # empty session: honest about the laptop, never a guess
+        r = core.session_report(st, t0 + 30)
+        self.assertTrue(r.startswith("Session · "))
+        self.assertIn("(under a minute)", r)
+        self.assertIn("Devices: none heard.", r)
+        self.assertIn("Followed you: unknown. A laptop has no GPS", r)
+        self.assertIn("Security: nothing to report.", r)
+        self.assertIn("Mapped cameras: not checked (no GPS on a laptop", r)
+        self.assertNotIn("Wi-Fi access points", r)
+        self.assertEqual(core.session_headline(st, t0 + 30), "under a minute · 0 devices · following unknown (no GPS)")
+        self.assertTrue(core.session_report(st, t0 + 30, live=True).startswith("Session so far · "))
+        # a secured network, its open twin, an attack tool, a Tile that stayed 12 min, a phone that came back twice
+        home = st.upsert("a4:11:22:33:44:55", "WIFI", t0); home.name, home.security = "HomeNet", "[WPA2-PSK-CCMP][ESS]"
+        twin = st.upsert("a4:11:22:33:55:00", "WIFI", t0); twin.name, twin.security = "HomeNet", "[ESS]"
+        pine = st.upsert("00:13:37:aa:3f:2a", "WIFI", t0); pine.name, pine.security = "Pineapple_3F2A", "[ESS]"
+        for d in (home, twin, pine):
+            core.apply(d, core.classify_wifi(d.id, d.name, d.security, self.db))
+            d.add_reading(-60, t0)
+        tile = st.upsert("c0:ff:ee:00:00:01", "BLE", t0); tile.name = "Tile"
+        core.apply(tile, core.classify_ble(tile.id, "Tile", {}, {0xFEED}, {}, self.db))
+        self.assertIn(tile.ble_type, core.TRACKERS)
+        phone = st.upsert("c0:ff:ee:00:00:02", "BLE", t0); phone.category = "PHONE"; phone.name = "Pixel"
+        st.rescore(t0 + 1)  # the scan loop scores every second; the report repeats what the scorer found, it never re-judges
+        for s_ in range(0, 12 * 60 + 1, 30):  # the Tile is heard every 30 s for 12 min
+            tile.add_reading(-70, t0 + s_)
+        for s_ in (0, 10, 400, 410, 900):  # the phone: two gaps of more than 3 min
+            phone.add_reading(-70, t0 + s_)
+        home.add_reading(-60, t0 + 900)  # a Wi-Fi gap is the OS's rescan pace, never a "came back"
+        now = t0 + 15 * 60
+        st.rescore(now)
+        r = core.session_report(st, now)
+        self.assertIn("(15 min)", r)
+        self.assertIn("Devices: 5 heard · phones & computers 1, trackers 1, networks & other 3", r)
+        self.assertIn("Nothing is kept between runs", r)
+        self.assertIn("Came back after a 3+ min gap (Bluetooth): Pixel (3×)", r)
+        self.assertNotIn("HomeNet (", r.split("Came back")[1].split("\n")[0])
+        self.assertIn("Trackers heard: 1 (Tile tracker)", r)
+        self.assertIn("was in range of this computer for 12 min at a stretch", r)
+        self.assertIn("a laptop can't tell", r)
+        self.assertIn("Security: 2 findings", r)
+        self.assertIn("• Attack / audit tool: Pineapple_3F2A", r)
+        self.assertIn("• Open network with a secured network's name: HomeNet", r)
+        self.assertIn("Wi-Fi access points: 3 · grades B 1, F 2", r)
+        self.assertIn("2 open: don't send anything private over those.", r)
+        self.assertNotIn("moved with you", r.split("Followed you: unknown")[0])
+        self.assertIn("\"unknown\" means AirScope could not tell", r)
+        self.assertEqual(core.session_headline(st, now), "15 min · 5 devices · following unknown (no GPS) · 2 security findings")
+        # a tracker heard for 12 min with a 2+ min hole in the middle did not stay "at a stretch"
+        st2 = core.DeviceStore(); st2.session_start = t0
+        t2 = st2.upsert("c0:ff:ee:00:00:03", "BLE", t0); core.apply(t2, core.classify_ble(t2.id, "Tile", {}, {0xFEED}, {}, self.db))
+        for s_ in (0, 30, 60, 500, 530, 720):
+            t2.add_reading(-70, t0 + s_)
+        self.assertIn("None of them stayed in range for more than 10 min at a stretch.", core.session_report(st2, t0 + 720))
+        # every device heard is counted even after the store pruned old ones
+        st3 = core.DeviceStore(); st3.session_start = t0
+        for i in range(3001):
+            st3.upsert(f"02:00:00:00:{i // 256:02x}:{i % 256:02x}", "BLE", t0).add_reading(-80, t0)
+        st3.rescore(t0 + 20 * 60)
+        self.assertEqual(st3.heard, 3001); self.assertEqual(len(st3.devices), 0)
+        self.assertIn("Devices: 3001 heard · 3001 forgotten after 15 min out of range", core.session_report(st3, t0 + 20 * 60))
+        # duration words match the phone
+        self.assertEqual(core.duration(59), "under a minute"); self.assertEqual(core.duration(61 * 60), "1 h 1 min"); self.assertEqual(core.duration(7200), "2 h")
+
 
 if __name__ == "__main__":
     unittest.main()

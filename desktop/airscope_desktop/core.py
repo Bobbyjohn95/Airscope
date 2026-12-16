@@ -438,6 +438,7 @@ class Device:
     flags: List[str] = field(default_factory=list)
     sec_tags: List[str] = field(default_factory=list)
     alerted: bool = False
+    returns: int = 0  # times it came back after a 3+ min gap (the session report lists those)
 
     @property
     def key(self) -> str:
@@ -459,11 +460,15 @@ class Device:
     def add_reading(self, rssi: int, now: float) -> None:
         if now - self.last_seen > 120:
             self.present_since = now
+        if self.readings and now - self.last_seen > RETURN_GAP_S:
+            self.returns += 1
         self.rssi = rssi
         self.last_seen = now
         self.readings += 1
         self.rssi_sum += rssi
 
+
+RETURN_GAP_S = 3 * 60
 
 TRACKERS = {"Apple Find My tag (away from owner)", "Google Find Hub tag (away from owner)", "Google Find Hub tag", "Tile tracker",
             "Samsung SmartTag", "Chipolo tracker", "Location tracker (cross-platform alert)"}
@@ -807,6 +812,7 @@ class DeviceStore:
         self.devices: Dict[str, Device] = {}
         self.timeline: List[Tuple[float, str, str]] = []  # newest first
         self.session_start = time.time()
+        self.heard = 0  # every device ever upserted this session (pruning below forgets old ones, this count does not)
 
     def upsert(self, id_: str, kind: str, now: float) -> Device:
         key = f"{kind}:{id_}"
@@ -814,6 +820,7 @@ class DeviceStore:
         if d is None:
             d = Device(id_, kind, now, now, present_since=now)
             self.devices[key] = d
+            self.heard += 1
         return d
 
     def is_active(self, d: Device, now: float) -> bool:
@@ -893,3 +900,118 @@ def status_line(active: List[Device], scanning: bool, now: float) -> Tuple[str, 
     if not alerts:
         parts.append("no GPS on a laptop, so following can't be judged")
     return f"{setting}, {crowd}: " + "; ".join(parts) + ".", tone
+
+
+# ----------------------------------------------------------------------------- session report (Trip.kt, the laptop's share of it)
+
+def _plural(n: int, one: str, many: Optional[str] = None) -> str:
+    return f"{n} " + (one if n == 1 else (many or one + "s"))
+
+
+def duration(seconds: float) -> str:
+    m = int(seconds // 60)
+    if m < 1:
+        return "under a minute"
+    if m < 60:
+        return f"{m} min"
+    if m % 60 == 0:
+        return f"{m // 60} h"
+    return f"{m // 60} h {m % 60} min"
+
+
+def _stayed_trackers(devices: List[Device], now: float) -> List[Device]:
+    """Trackers that were in range of this computer for 10+ min at a stretch (still in range, or at their last stretch)."""
+    out = []
+    for d in devices:
+        if d.kind == "BLE" and d.ble_type in TRACKERS and d.present_since and d.last_seen - d.present_since > PERSIST_S:
+            out.append(d)
+    return sorted(out, key=lambda d: -(d.last_seen - d.present_since))
+
+
+def _security_rows(devices: List[Device]) -> Tuple[List[Device], List[Device]]:
+    attack = [d for d in devices if "attack-tool" in d.sec_tags]
+    twins = [d for d in devices if d.kind == "WIFI" and any(x.startswith("Same name as a secured network nearby but open") for x in d.flags)]
+    return attack, twins
+
+
+def session_headline(store: "DeviceStore", now: float) -> str:
+    """The one line printed when the scan stops: '30 min · 12 devices · following unknown (no GPS) · 2 security findings'."""
+    devices = list(store.devices.values())
+    attack, twins = _security_rows(devices)
+    parts = [duration(now - store.session_start), _plural(store.heard, "device"), "following unknown (no GPS)"]
+    sec = len(attack) + len(twins)
+    if sec:
+        parts.append(_plural(sec, "security finding"))
+    return " · ".join(parts)
+
+
+def session_report(store: "DeviceStore", now: float, live: bool = False) -> str:
+    """Plain-words report of a scan session on this computer, shaped like the phone's trip report (Trip.kt) but honest
+    about a laptop: no GPS, so no distance, no places, no "moved with you", no mapped cameras; nothing is kept between
+    runs, so "first heard today" vs "known from earlier days" cannot be told. Counts and "unknown", never guesses.
+    live=True while the scan is still running ("so far")."""
+    devices = list(store.devices.values())
+    start, end = store.session_start, now
+    out: List[str] = []
+    t = time.localtime(start)
+    day = time.strftime("%a ", t) + str(t.tm_mday) + time.strftime(" %b", t)  # "Wed 16 Dec" (no %-d: Windows lacks it)
+    out.append(("Session so far · " if live else "Session · ") + day + ", " + time.strftime("%H:%M", time.localtime(start)) + "–"
+               + time.strftime("%H:%M", time.localtime(end)) + " (" + duration(end - start) + ")")
+    out.append("Where: around this computer. A laptop has no GPS, so there is no distance, no places and no map.")
+    out.append("")
+    if store.heard == 0:
+        out.append("Devices: none heard.")
+    else:
+        by_cat: Dict[str, int] = {}
+        for d in devices:
+            by_cat[d.category] = by_cat.get(d.category, 0) + 1
+        cats = ", ".join(f"{CAT_LABEL[c].lower()} {by_cat[c]}" for c in CATEGORIES if by_cat.get(c))
+        forgotten = store.heard - len(devices)
+        kept = [cats] if cats else []
+        if forgotten > 0:
+            kept.append(f"{forgotten} forgotten after 15 min out of range")
+        out.append(f"Devices: {store.heard} heard · " + ", ".join(kept))
+        out.append("  Nothing is kept between runs, so AirScope can't tell which were new today and which it had met before.")
+        # Bluetooth only: a Wi-Fi list is refreshed at the OS's own pace (minutes apart on Windows while connected),
+        # so a gap there says nothing about the network.
+        back = sorted([d for d in devices if d.kind == "BLE" and d.returns > 0], key=lambda d: -d.returns)
+        if back:
+            out.append("  Came back after a 3+ min gap (Bluetooth): " + ", ".join(f"{d.display_name()[:28]} ({d.returns + 1}×)" for d in back[:4])
+                       + (f" and {len(back) - 4} more" if len(back) > 4 else ""))
+    out.append("")
+    out.append("Followed you: unknown. A laptop has no GPS, so AirScope can't tell what moved with you.")
+    trackers = [d for d in devices if d.ble_type in TRACKERS]
+    if trackers:
+        out.append(f"  Trackers heard: {len(trackers)} (" + ", ".join(d.display_name()[:24] for d in trackers[:4]) + (", …" if len(trackers) > 4 else "") + ")")
+        stayed = _stayed_trackers(devices, now)
+        for d in stayed[:4]:
+            out.append(f"  • {d.display_name()[:32]} was in range of this computer for {int((d.last_seen - d.present_since) // 60)} min at a stretch"
+                       " · a neighbour's tag or one near you: a laptop can't tell; if it isn't yours, look for it")
+        if not stayed:
+            out.append("  None of them stayed in range for more than 10 min at a stretch.")
+    out.append("")
+    attack, twins = _security_rows(devices)
+    if not attack and not twins:
+        out.append("Security: nothing to report.")
+    else:
+        out.append("Security: " + _plural(len(attack) + len(twins), "finding"))
+        for d in attack:
+            out.append(f"  • Attack / audit tool: {d.display_name()[:40]} (score {d.score})")
+        for d in twins:
+            out.append(f"  • Open network with a secured network's name: {d.display_name()[:40]} (score {d.score}) · a venue's guest portal or an evil twin: a laptop can't tell")
+    nets = [d for d in devices if d.kind == "WIFI"]
+    if nets:
+        by_grade: Dict[str, int] = {}
+        for d in nets:
+            g = security_grade(d.security, d.wps)[0]
+            by_grade[g] = by_grade.get(g, 0) + 1
+        out.append(f"Wi-Fi access points: {len(nets)} · grades " + ", ".join(f"{g} {by_grade[g]}" for g in sorted(by_grade)))
+        open_ = sum(1 for d in nets if security_label(d.security) == "OPEN")
+        weak = sum(1 for d in nets if security_label(d.security) != "OPEN" and is_weak(d.security, d.wps))
+        bad = [x for x in (f"{open_} open" if open_ else "", f"{weak} weak (WEP, old WPA, or WPS on)" if weak else "") if x]
+        if bad:
+            out.append("  " + ", ".join(bad) + ": don't send anything private over those.")
+    out.append("Mapped cameras: not checked (no GPS on a laptop, so the camera map does not apply).")
+    out.append("")
+    out.append("Passive observation only: what broadcast nearby, counted. Distances are rough ranges from signal strength; \"unknown\" means AirScope could not tell.")
+    return "\n".join(out)

@@ -16,6 +16,12 @@ separate program that shares the phone app's ideas, vendor tables and signatures
   shares a secured network's name (a laptop keeps no list of networks you know, so it cannot tell an evil twin from a
   guest portal) or a tracker that has been in range for 10+ minutes (it cannot tell "near you" from a neighbour's tag);
   cyan otherwise. It repeats only what the scorer found; nothing is judged in the browser.
+- **Session report.** Ctrl-C stops the scan and prints a plain-words report shaped like the phone's trip report: how
+  long, how many devices by kind, which Bluetooth devices came back after a gap, trackers that stayed in range (and
+  for how long at a stretch), attack tools, open copies of secured network names, the access points by grade. While
+  the scan runs, the same report "so far" is at http://127.0.0.1:8787/api/report?k=local. Honest by construction: a
+  laptop has no GPS, so it says "unknown" for anything that would need one (distance, places, what moved with you,
+  mapped cameras) and it says so when it can't tell a neighbour's tag from one near you.
 - **Mirror mode** shows the phone's live HUD instead: `--mirror http://<phone-ip>:8787/?k=<token>` (the address the
   phone shows under HUD).
 

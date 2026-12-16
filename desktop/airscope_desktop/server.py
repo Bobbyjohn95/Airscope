@@ -1,6 +1,6 @@
 """
 Local web UI: serves the same hud.html the phone serves (so the laptop looks like the phone's HUD) and the
-/api/state + /api/map JSON it expects. In mirror mode the JSON comes from the phone instead of the local scan.
+/api/state + /api/map JSON it expects, plus /api/report (the session report as plain text). In mirror mode the JSON comes from the phone instead of the local scan.
 Binds to 127.0.0.1 only unless asked otherwise; nothing leaves the machine except, in mirror mode, requests to
 the phone's own HUD address you typed in.
 """
@@ -36,6 +36,7 @@ class HudState:
     def __init__(self) -> None:
         self.state_json = '{"time":0,"scanning":false,"warning":"starting","env":"Home / indoor","alpr":"","mapStatus":"","mapV":0,"me":null,"devices":[],"timeline":[]}'
         self.map_json = '{"lat":null}'
+        self.report_text = "No session report yet."
         self.mirror: Optional[str] = None  # e.g. http://192.168.1.20:8787/?k=abc
 
 
@@ -76,6 +77,11 @@ def make_handler(state: HudState, page: bytes) -> type:
                         self._send(200, "application/json; charset=utf-8", fetch_mirror(state.mirror, "map", 20.0))
                     else:
                         self._send(200, "application/json; charset=utf-8", state.map_json.encode("utf-8"))
+                elif path == "/api/report":
+                    if state.mirror:
+                        self._send(404, "text/plain; charset=utf-8", b"The session report is for this computer's own scan; in mirror mode the phone keeps its trip report.")
+                    else:
+                        self._send(200, "text/plain; charset=utf-8", state.report_text.encode("utf-8"))
                 elif path == "/favicon.ico":
                     self._send(204, "image/x-icon", b"")
                 else:

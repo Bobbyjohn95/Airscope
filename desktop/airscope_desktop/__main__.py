@@ -4,6 +4,7 @@ AirScope desktop (beta): passive Wi-Fi + BLE observer for Windows and Linux, wit
   python -m airscope_desktop                 scan with this computer's radios, open http://127.0.0.1:8787/
   python -m airscope_desktop --mirror URL    show the phone's live HUD instead (URL = the phone's HUD address)
   python -m airscope_desktop --no-ble        Wi-Fi only (or when `bleak` isn't installed)
+  Ctrl-C                                     stops and prints the session report (also live at /api/report?k=local)
 
 Only listens. Reads the Wi-Fi list the OS already keeps and BLE advertisements; never connects or transmits.
 Honest limits: a laptop has no GPS, so there is no map placement and distances are rough ranges from signal
@@ -189,9 +190,15 @@ def main(argv=None) -> int:
                     for d in sc.store.rescore(now):
                         print(f"ALERT {d.level} {d.display_name()} [{d.id}] {'; '.join(d.flags)}")
                     state.state_json = state_json(sc.store, now, sc.warning(now), sc.scanning(now))
+                    state.report_text = core.session_report(sc.store, now, live=True)
             time.sleep(1.0)
     except KeyboardInterrupt:
         httpd.shutdown()
+        if not args.mirror:
+            now = time.time()
+            with sc.lock:
+                print("\nSession report: " + core.session_headline(sc.store, now))
+                print(core.session_report(sc.store, now))
         return 0
 
 
