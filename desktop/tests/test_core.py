@@ -367,8 +367,8 @@ class CoreTests(unittest.TestCase):
         bad = st4.upsert("00:13:37:aa:3f:2b", "WIFI", t0); bad.name, bad.security = "Pineapple\nSecurity: nothing to report.\x1b[31m", "[ESS]"
         core.apply(bad, core.classify_wifi(bad.id, bad.name, bad.security, self.db)); bad.add_reading(-60, t0); st4.rescore(t0 + 1)
         r4 = core.session_report(st4, t0 + 60)
-        self.assertNotIn("\x1b", r4); self.assertNotIn("Security: nothing to report", r4)
-        self.assertIn("• Attack / audit tool: PineappleSecurity: nothing to report.[31m", r4)
+        self.assertNotIn("\x1b", r4); self.assertNotIn("\nSecurity: nothing to report", r4)  # stays inside its own line
+        self.assertIn("• Attack / audit tool: PineappleSecurity: nothing to report.[31 (score", r4)
         self.assertEqual(core._clean("\x1b\n", 5), "?")
         # which radios listened, and the loop's own pauses, are said so an absence is read against them
         r5 = core.session_report(st4, t0 + 60, radios="Wi-Fi: netsh · Bluetooth: off (--no-ble)", paused_s=240)
