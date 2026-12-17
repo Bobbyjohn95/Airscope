@@ -415,6 +415,42 @@ class CoreTests(unittest.TestCase):
         self.assertIsNotNone(ev); self.assertIn("20 one-shot", ev); self.assertIn("-66 dBm", ev); self.assertTrue(bs.flooding)
         self.assertIsNone(bs.check(t0 + 12, st.devices.get)); self.assertTrue(bs.flooding)  # no second event for 5 min, still flooding
         self.assertIsNone(bs.check(t0 + 40, st.devices.get)); self.assertFalse(bs.flooding)  # candidates aged out: over
+        # the flood goes on: a second report only after 5 min (strict), with fresh one-shots
+        for i in range(16):
+            bs.on_new_popup_device(f"again{i}", -75, t0 + 295 + i * 0.1)
+        self.assertIsNone(bs.check(t0 + 302, lambda k: None)); self.assertTrue(bs.flooding)  # 293 s after the first report: not yet
+        for i in range(16):
+            bs.on_new_popup_device(f"more{i}", -75, t0 + 305 + i * 0.1)
+        self.assertIsNotNone(bs.check(t0 + 312, lambda k: None))
+        # exactly 15 one-shots fire, and only inside a 10 s window: 15 spread over 30 s don't
+        bs5 = W()
+        for i in range(15):
+            bs5.on_new_popup_device(f"f{i}", -60, t0 + i * 0.1)
+        self.assertIsNotNone(bs5.check(t0 + 8, lambda k: None))
+        bs6 = W()
+        for i in range(15):
+            bs6.on_new_popup_device(f"w{i}", -60, t0 + i * 2.0)  # 0..28 s
+        for t in (t0 + 10, t0 + 20, t0 + 30, t0 + 36):
+            self.assertIsNone(bs6.check(t, lambda k: None), t)
+        # the one-shot age band is 5..15 s inclusive: at 4.9 / 15.1 nothing, at 5.0 / 15.0 the flood
+        for age, fires in ((4.9, False), (5.0, True), (15.0, True), (15.1, False), (19.0, False)):
+            b = W()
+            for i in range(15):
+                b.on_new_popup_device(f"a{i}", -60, t0)
+            self.assertEqual(b.check(t0 + age, lambda k: None) is not None, fires, age)
+        # one-shot needs both: at most 2 readings AND under 2 s between first and last
+        for readings_at, fires in (((0.5,), True), ((0.5, 0.9), False), ((3.0,), False)):
+            b = W(); s2 = core.DeviceStore()
+            for i in range(15):
+                d = s2.upsert(f"r{i:02x}", "BLE", t0); d.add_reading(-60, t0); b.on_new_popup_device(d.key, -60, t0)
+                for at in readings_at:
+                    d.add_reading(-60, t0 + at)
+            self.assertEqual(b.check(t0 + 8, s2.devices.get) is not None, fires, readings_at)
+        # quiet window: now < quiet_until is ignored, now == quiet_until counts
+        b = W(); b.quiet_until = t0 + 30
+        for i in range(15):
+            b.on_new_popup_device(f"e{i}", -60, t0 + 30)
+        self.assertIsNotNone(b.check(t0 + 38, lambda k: None))
         # a device the store already forgot still counts as one-shot (lookup -> None)
         bs_f = W()
         for i in range(16):
@@ -443,17 +479,19 @@ class CoreTests(unittest.TestCase):
         # a flood reaches the status line (red, named first), the report and the headline; a lone event never counts twice
         st.security_event(core.SPAM_EVENT, ev, t0 + 9)
         text, tone = core.status_line(st.active(t0 + 9), True, t0 + 9, spam=True)
-        self.assertEqual(tone, "ALERT"); self.assertTrue(text.startswith("Around this computer, busy: 20 devices; Bluetooth pairing spam is going on right now"), text)
+        self.assertEqual(tone, "ALERT"); self.assertTrue(text.startswith("Around this computer, busy: 20 devices; this looks like Bluetooth pairing spam right now"), text)
+        self.assertEqual(core.status_line([], False, t0, spam=True)[1], "CALM")  # no radio = nothing to say, whatever the stale flag
         self.assertEqual(core.status_line(st.active(t0 + 9), True, t0 + 9)[1], "CALM")  # the flag, not the devices, says spam
         st.session_start = t0
         r = core.session_report(st, t0 + 600)
         self.assertIn("Security: 1 finding", r)
-        self.assertIn("  • Bluetooth pairing spam (Flipper-style pop-up flood; the source can't be named from the packets) · ", r)
-        self.assertNotIn("×1", r)
+        self.assertIn("  • Bluetooth pairing spam, as far as addresses can tell (a pop-up flood; the packets can't name the source) · ", r)
+        self.assertNotIn("reported", r)
         self.assertEqual(core.session_headline(st, t0 + 600), "10 min · 20 addresses · following unknown (no GPS) · 1 security finding")
         st.security_event(core.SPAM_EVENT, ev, t0 + 400)
         r = core.session_report(st, t0 + 600)
-        self.assertIn("Security: 2 findings", r); self.assertIn("pop-up flood; the source can't be named from the packets) ×2 · ", r)
+        self.assertIn("Security: 1 finding", r); self.assertIn("can't name the source) · reported 2× (once per 5 min while it lasted) · ", r)  # re-reports are not more findings
+        self.assertEqual(core.session_headline(st, t0 + 600), "10 min · 20 addresses · following unknown (no GPS) · 1 security finding")
         self.assertEqual(st.timeline[0][1], "SEC")  # logged like the app's SEC line
         # events before this session's start (a reused store) are not this session's
         st.session_start = t0 + 500
@@ -461,6 +499,31 @@ class CoreTests(unittest.TestCase):
         # the HUD state carries the red sentence only while the flag is up
         self.assertIn('"tone":"ALERT"', state_json(st, t0 + 9, "", True, True))
         self.assertIn('"tone":"CALM"', state_json(st, t0 + 9, "", True))
+
+    def test_spam_wiring(self):
+        """Scanner.on_ble registers a candidate only for a device's first packet; spam_check runs at most every 3 s and logs the event."""
+        from airscope_desktop.__main__ import Scanner
+        sc = Scanner(self.db, ble=False)
+        t0 = 1_700_000_000.0
+        popup = lambda i, at: sc.on_ble(scanners.BleAdvert(f"5e:00:00:00:01:{i:02x}", None, -60, {0x004C: bytes([0x07, 0x19, 0x01])}, [], {}), at)
+        for i in range(16):
+            popup(i, t0 + i * 0.1)
+            popup(i, t0 + i * 0.1 + 0.3)  # a second packet from the same address adds no candidate
+        self.assertEqual(len(sc.spam._cands), 16)
+        sc.on_ble(scanners.BleAdvert("5e:00:00:00:02:00", None, -60, {0x004C: bytes([0x10, 0x05])}, [], {}), t0 + 1)  # not a pop-up kind
+        self.assertEqual(len(sc.spam._cands), 16)
+        self.assertIsNone(sc.spam_check(t0 + 2))  # too young
+        self.assertIsNotNone(sc.spam_check(t0 + 8))  # two packets 0.3 s apart are still one-shot (<= 2 readings, under 2 s)
+        sc2 = Scanner(self.db, ble=False)
+        for i in range(16):
+            sc2.on_ble(scanners.BleAdvert(f"5e:00:00:00:03:{i:02x}", None, -50 - i, {0x0006: bytes([0x03, 0x00])}, [], {}), t0 + i * 0.1)
+        self.assertIsNone(sc2.spam_check(t0 + 3))
+        self.assertIsNone(sc2.spam_check(t0 + 5.5))  # throttled: 2.5 s after the last check
+        ev = sc2.spam_check(t0 + 8)
+        self.assertIsNotNone(ev); self.assertIn("16 one-shot", ev); self.assertIn("-50 dBm", ev)
+        self.assertEqual(sc2.store.events[0][1], core.SPAM_EVENT); self.assertEqual(sc2.store.timeline[0][1], "SEC")
+        self.assertTrue(sc2.spam.flooding)
+        self.assertIn('"tone":"ALERT"', state_json(sc2.store, t0 + 8, "", True, sc2.spam.flooding))
 
     def test_report_endpoint(self):
         import urllib.request

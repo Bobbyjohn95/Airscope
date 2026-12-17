@@ -222,6 +222,7 @@ def main(argv=None) -> int:
                 sc.tick(now)
                 if now - sc.last_wifi >= 8:
                     sc.wifi_pass(now)
+                now = time.time()  # wifi_pass can block for seconds; the BLE thread stamps candidates with the real clock
                 with sc.lock:
                     for d in sc.store.rescore(now):
                         print(f"ALERT {d.level} {d.display_name()} [{d.id}] {'; '.join(d.flags)}")

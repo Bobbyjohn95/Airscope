@@ -912,8 +912,8 @@ class BleSpamWatch:
         if self.flooding and now - self._last_event_at > SPAM_EVENT_GAP_S:
             self._last_event_at = now
             best = max(c[2] for c in window)
-            return (f"BLE pairing spam: {len(window)} one-shot \"earbuds / pairing\" addresses within 10 s (Flipper-style pop-up flood). "
-                    f"Strongest at {best} dBm: the source is probably within a few meters of that")
+            return (f"Looks like BLE pairing spam: {len(window)} one-shot \"earbuds / pairing\" addresses within 10 s (a pop-up flood, as "
+                    f"Flipper-style tools send). Strongest signal {best} dBm: the source may be near it, but the packets can't name it")
         return None
 
 
@@ -949,7 +949,7 @@ def status_line(active: List[Device], scanning: bool, now: float, spam: bool = F
     alerts: List[str] = []
     tone = "CALM"
     if spam:
-        alerts.append("Bluetooth pairing spam is going on right now"); tone = "ALERT"
+        alerts.append("this looks like Bluetooth pairing spam right now"); tone = "ALERT"
     tools = sum(1 for d in active if "attack-tool" in d.sec_tags)
     if tools:
         alerts.append("an attack tool is in range" if tools == 1 else f"{tools} attack tools in range"); tone = "ALERT"
@@ -1016,7 +1016,7 @@ def session_headline(store: "DeviceStore", now: float) -> str:
     devices = list(store.devices.values())
     attack, twins = _security_rows(devices)
     parts = [duration(now - store.session_start), _plural(store.heard, "address", "addresses"), "following unknown (no GPS)"]
-    sec = len(attack) + len(twins) + sum(1 for e in store.events if e[0] >= store.session_start)
+    sec = len(attack) + len(twins) + len({e[1] for e in store.events if e[0] >= store.session_start})  # one finding per event kind
     if sec:
         parts.append(_plural(sec, "security finding"))
     return " · ".join(parts)
@@ -1080,18 +1080,18 @@ def session_report(store: "DeviceStore", now: float, live: bool = False, radios:
     if not attack and not twins and not events:
         out.append("Security: nothing to report.")
     else:
-        out.append("Security: " + _plural(len(attack) + len(twins) + len(events), "finding"))
+        by_kind: Dict[str, List[float]] = {}
+        for at, kind, _ in events:
+            by_kind.setdefault(kind, []).append(at)
+        out.append("Security: " + _plural(len(attack) + len(twins) + len(by_kind), "finding"))
         for d in attack:
             out.append(f"  • Attack / audit tool: {_clean(d.display_name(), 40)} (score {d.score})")
         for d in twins:
             out.append(f"  • Open network with a secured network's name: {_clean(d.display_name(), 40)} (score {d.score}) · a venue's guest portal or an evil twin: a laptop can't tell")
-        by_kind: Dict[str, List[float]] = {}
-        for at, kind, _ in events:
-            by_kind.setdefault(kind, []).append(at)
         for kind, ats in by_kind.items():
-            what = {SPAM_EVENT: "Bluetooth pairing spam (Flipper-style pop-up flood; the source can't be named from the packets)"}.get(kind, kind)
+            what = {SPAM_EVENT: "Bluetooth pairing spam, as far as addresses can tell (a pop-up flood; the packets can't name the source)"}.get(kind, kind)
             when = time.strftime("%H:%M", time.localtime(ats[0])) + ("" if len(ats) == 1 else "–" + time.strftime("%H:%M", time.localtime(ats[-1])))
-            out.append(f"  • {what}" + (f" ×{len(ats)}" if len(ats) > 1 else "") + f" · {when}")
+            out.append(f"  • {what}" + (f" · reported {len(ats)}× (once per 5 min while it lasted)" if len(ats) > 1 else "") + f" · {when}")
     nets = [d for d in devices if d.kind == "WIFI"]
     if nets:
         by_grade: Dict[str, int] = {}
