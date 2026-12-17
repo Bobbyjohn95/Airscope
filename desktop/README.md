@@ -22,6 +22,14 @@ separate program that shares the phone app's ideas, vendor tables and signatures
   the scan runs, the same report "so far" is at http://127.0.0.1:8787/api/report?k=local. Honest by construction: a
   laptop has no GPS, so it says "unknown" for anything that would need one (distance, places, what moved with you,
   mapped cameras) and it says so when it can't tell a neighbour's tag from one near you.
+- **Bluetooth pairing spam.** The phone's one-shot spam watch, on the laptop: a Flipper-style flood of fake
+  "earbuds / pairing" advertisements (Apple proximity pairing and Nearby Action, Google Fast Pair, Microsoft Swift
+  Pair, the kinds that make phones and Windows show pop-ups) is told apart from real earbuds by the addresses: spam
+  packets each use a throw-away address never heard again, real earbuds keep one for minutes. 15 or more of those
+  within 10 s is a flood: the line at the top goes red ("Bluetooth pairing spam is going on right now"), one `EVENT`
+  line is printed (at most one per 5 min) with the strongest signal as the closest guess at the source, and the
+  session report counts it. The packets cannot name the source. Nothing is counted in the first 30 s after the
+  Bluetooth radio starts, when everything looks new.
 - **Mirror mode** shows the phone's live HUD instead: `--mirror http://<phone-ip>:8787/?k=<token>` (the address the
   phone shows under HUD).
 

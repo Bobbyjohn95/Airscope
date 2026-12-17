@@ -20,6 +20,7 @@ import sys
 import threading
 import time
 import webbrowser
+from typing import Optional
 
 from . import core, scanners
 from .server import HudState, serve
@@ -69,10 +70,10 @@ def device_json(d: core.Device, now: float) -> str:
     return _json(o)
 
 
-def state_json(store: core.DeviceStore, now: float, warning: str, scanning: bool) -> str:
+def state_json(store: core.DeviceStore, now: float, warning: str, scanning: bool, spam: bool = False) -> str:
     active = store.active(now)
     views = sorted(active, key=lambda d: (-d.score, core.estimate_distance(d)[0]))
-    text, tone = core.status_line(active, scanning, now)
+    text, tone = core.status_line(active, scanning, now, spam)
     # voice = the sentence the HUD repeats at the top (same shape as the phone's; the browser never judges anything).
     # mode is null: a laptop has no Walk / Drive / Home, and the HUD shows nothing for null.
     return ('{"time":%d,"scanning":%s,"warning":%s,"env":"Home / indoor","alpr":"","mapStatus":"no map on a laptop (no GPS)","mapV":0,"me":null,'
@@ -93,6 +94,8 @@ class Scanner:
         self.ble_status = "off"
         self.wifi_status = scanners.wifi_status()
         self.last_wifi = 0.0
+        self.spam = core.BleSpamWatch()
+        self.last_spam_check = 0.0
 
     def wifi_pass(self, now: float) -> None:
         nets = scanners.scan_wifi()
@@ -111,6 +114,8 @@ class Scanner:
             d = self.store.upsert(adv.addr, "BLE", now)
             if adv.name:
                 d.name = adv.name
+            if d.readings == 0 and core.BleSpamWatch.is_popup_kind(adv.mfr, adv.svc_data):
+                self.spam.on_new_popup_device(d.key, adv.rssi, now)
             if d.readings == 0 or d.readings % 30 == 0:
                 core.apply(d, core.classify_ble(adv.addr, adv.name, adv.mfr, adv.uuid16, adv.svc_data, self.db, uuid128=adv.uuid128))
             d.add_reading(adv.rssi, now)
@@ -133,6 +138,7 @@ class Scanner:
             while True:
                 try:
                     async with BleakScanner(cb):
+                        self.spam.quiet_until = time.time() + 30  # everything looks new right after a (re)start
                         self.ble_status = "listening"
                         await asyncio.sleep(300)  # restart every 5 min, like the app, in case the adapter stalls
                 except Exception as e:
@@ -149,6 +155,16 @@ class Scanner:
         if self.last_tick and now - self.last_tick >= core.RETURN_GAP_S:
             self.paused_s += now - self.last_tick
         self.last_tick = now
+
+    def spam_check(self, now: float) -> Optional[str]:
+        """Every 3 s, like the app's engine: the one-shot test needs the candidates to age first. Caller holds the lock."""
+        if now - self.last_spam_check < 3:
+            return None
+        self.last_spam_check = now
+        ev = self.spam.check(now, self.store.devices.get)
+        if ev:
+            self.store.security_event(core.SPAM_EVENT, ev, now)
+        return ev
 
     def radios(self) -> str:
         wifi = self.wifi_status if self.last_wifi else "no list yet (" + self.wifi_status + ")"
@@ -209,7 +225,10 @@ def main(argv=None) -> int:
                 with sc.lock:
                     for d in sc.store.rescore(now):
                         print(f"ALERT {d.level} {d.display_name()} [{d.id}] {'; '.join(d.flags)}")
-                    state.state_json = state_json(sc.store, now, sc.warning(now), sc.scanning(now))
+                    ev = sc.spam_check(now)
+                    if ev:
+                        print("EVENT " + ev)
+                    state.state_json = state_json(sc.store, now, sc.warning(now), sc.scanning(now), sc.spam.flooding)
                     state.report_text = sc.report(now, True)
             time.sleep(1.0)
     except KeyboardInterrupt:

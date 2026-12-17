@@ -813,8 +813,15 @@ class DeviceStore:
     def __init__(self) -> None:
         self.devices: Dict[str, Device] = {}
         self.timeline: List[Tuple[float, str, str]] = []  # newest first
+        self.events: List[Tuple[float, str, str]] = []  # security events (kind, text) in order, like the app's SecurityLog
         self.session_start = time.time()
         self.heard = 0  # every device ever upserted this session (pruning below forgets old ones, this count does not)
+
+    def security_event(self, kind: str, text: str, now: float) -> None:
+        """An event about the air itself (not one device): kept for the report and logged as a SEC line."""
+        self.events.append((now, kind, text))
+        del self.events[:-200]
+        self.log("SEC", text, now)
 
     def upsert(self, id_: str, kind: str, now: float) -> Device:
         key = f"{kind}:{id_}"
@@ -850,6 +857,66 @@ class DeviceStore:
         return alerts
 
 
+# ----------------------------------------------------------------------------- BLE pairing spam (BleSpamWatch.kt)
+
+SPAM_EVENT = "BLE-SPAM"
+SPAM_CAND_KEEP_S = 20.0
+SPAM_ONESHOT_MIN_S, SPAM_ONESHOT_MAX_S = 5.0, 15.0
+SPAM_WINDOW_S = 10.0
+SPAM_FLOOD_N = 15
+SPAM_EVENT_GAP_S = 5 * 60.0
+
+
+class BleSpamWatch:
+    """Flipper-style floods of fake Apple proximity-pairing / Nearby Action / Fast Pair / Swift Pair advertisements that
+    make phones (and Windows, through Swift Pair) show pop-ups. Same rule as the app: a spam packet uses a one-shot
+    random address, real earbuds keep one address for minutes, so a candidate counts only once it has proven one-shot
+    (never heard again 5 s later); 15+ of those within 10 s is a flood. The source can't be identified from the
+    packets; the strongest signal is the closest guess. One event text per 5 min; `flooding` stays true while it goes on."""
+
+    def __init__(self) -> None:
+        self._cands: List[Tuple[str, float, int]] = []  # (device key, heard at, rssi)
+        self._last_event_at = 0.0
+        self.flooding = False
+        self.quiet_until = 0.0  # count nothing in the first 30 s after the radio (re)starts: everything looks new then
+
+    @staticmethod
+    def is_popup_kind(mfr: Dict[int, bytes], svc_data: Dict[int, bytes]) -> bool:
+        """Is this advertisement one of the pop-up-triggering kinds?"""
+        apple = mfr.get(0x004C) or b""
+        ms = mfr.get(0x0006) or b""
+        return (len(apple) > 0 and apple[0] in (0x07, 0x0F)) \
+            or len(svc_data.get(0xFE2C) or b"") == 3 \
+            or (len(ms) > 0 and ms[0] == 0x03)
+
+    def on_new_popup_device(self, key: str, rssi: int, now: float) -> None:
+        """Call for every NEW device whose first advertisement is a pop-up kind."""
+        if now < self.quiet_until:
+            return
+        self._cands.append((key, now, rssi))
+        self._cands = [c for c in self._cands if now - c[1] <= SPAM_CAND_KEEP_S]
+
+    def check(self, now: float, lookup) -> Optional[str]:
+        """Call every few seconds with a way to look up a device by key (None = forgotten). Returns the event text once per 5 min."""
+        self._cands = [c for c in self._cands if now - c[1] <= SPAM_CAND_KEEP_S]
+
+        def one_shot(c) -> bool:
+            if not (SPAM_ONESHOT_MIN_S <= now - c[1] <= SPAM_ONESHOT_MAX_S):
+                return False
+            d = lookup(c[0])
+            return d is None or (d.readings <= 2 and d.last_seen - d.first_seen < 2.0)
+
+        shots = [c for c in self._cands if one_shot(c)]
+        window = [c for c in shots if sum(1 for o in shots if abs(o[1] - c[1]) <= SPAM_WINDOW_S) >= SPAM_FLOOD_N]
+        self.flooding = bool(window)
+        if self.flooding and now - self._last_event_at > SPAM_EVENT_GAP_S:
+            self._last_event_at = now
+            best = max(c[2] for c in window)
+            return (f"BLE pairing spam: {len(window)} one-shot \"earbuds / pairing\" addresses within 10 s (Flipper-style pop-up flood). "
+                    f"Strongest at {best} dBm: the source is probably within a few meters of that")
+        return None
+
+
 # ----------------------------------------------------------------------------- distance (Distance.kt, simplified log-distance model)
 
 def estimate_distance(d: Device) -> Tuple[float, float, float, str]:
@@ -862,7 +929,7 @@ def estimate_distance(d: Device) -> Tuple[float, float, float, str]:
 
 # ----------------------------------------------------------------------------- status line (StatusLine.kt, the laptop's share of it)
 
-def status_line(active: List[Device], scanning: bool, now: float) -> Tuple[str, str]:
+def status_line(active: List[Device], scanning: bool, now: float, spam: bool = False) -> Tuple[str, str]:
     """One plain sentence for the top of the HUD, like the phone's v3.3 status line: (text, tone).
 
     Tone is CALM, WATCH or ALERT, the HUD's own classes. Honest by construction: it repeats only what score() already
@@ -870,7 +937,8 @@ def status_line(active: List[Device], scanning: bool, now: float) -> Tuple[str, 
     of networks you know, so it cannot tell an evil twin from a venue's guest portal; a tracker in range for 10+ min is
     amber, since a laptop cannot tell "near you" from "a neighbour's tag"), and it says that a laptop has no GPS, so
     nothing can be judged to be following you. Same crowd words as the phone (quiet < 8, busy < 40, crowded).
-    scanning=False means no radio is giving readings right now (the HUD's own warning line says which)."""
+    scanning=False means no radio is giving readings right now (the HUD's own warning line says which).
+    spam=True while BleSpamWatch sees a pop-up flood: red, like the app's attack-tool kind, named first."""
     if not scanning:
         return "Not listening: no Wi-Fi list and no Bluetooth yet (see the warning below).", "CALM"
     setting = "Around this computer"
@@ -880,6 +948,8 @@ def status_line(active: List[Device], scanning: bool, now: float) -> Tuple[str, 
     crowd = "quiet" if n < 8 else "busy" if n < 40 else "crowded"
     alerts: List[str] = []
     tone = "CALM"
+    if spam:
+        alerts.append("Bluetooth pairing spam is going on right now"); tone = "ALERT"
     tools = sum(1 for d in active if "attack-tool" in d.sec_tags)
     if tools:
         alerts.append("an attack tool is in range" if tools == 1 else f"{tools} attack tools in range"); tone = "ALERT"
@@ -946,7 +1016,7 @@ def session_headline(store: "DeviceStore", now: float) -> str:
     devices = list(store.devices.values())
     attack, twins = _security_rows(devices)
     parts = [duration(now - store.session_start), _plural(store.heard, "address", "addresses"), "following unknown (no GPS)"]
-    sec = len(attack) + len(twins)
+    sec = len(attack) + len(twins) + sum(1 for e in store.events if e[0] >= store.session_start)
     if sec:
         parts.append(_plural(sec, "security finding"))
     return " · ".join(parts)
@@ -1006,14 +1076,22 @@ def session_report(store: "DeviceStore", now: float, live: bool = False, radios:
             out.append("  None of them was heard for more than 10 min without a gap of 2+ min (a tag heard rarely can still have been there).")
     out.append("")
     attack, twins = _security_rows(devices)
-    if not attack and not twins:
+    events = [e for e in store.events if e[0] >= start]
+    if not attack and not twins and not events:
         out.append("Security: nothing to report.")
     else:
-        out.append("Security: " + _plural(len(attack) + len(twins), "finding"))
+        out.append("Security: " + _plural(len(attack) + len(twins) + len(events), "finding"))
         for d in attack:
             out.append(f"  • Attack / audit tool: {_clean(d.display_name(), 40)} (score {d.score})")
         for d in twins:
             out.append(f"  • Open network with a secured network's name: {_clean(d.display_name(), 40)} (score {d.score}) · a venue's guest portal or an evil twin: a laptop can't tell")
+        by_kind: Dict[str, List[float]] = {}
+        for at, kind, _ in events:
+            by_kind.setdefault(kind, []).append(at)
+        for kind, ats in by_kind.items():
+            what = {SPAM_EVENT: "Bluetooth pairing spam (Flipper-style pop-up flood; the source can't be named from the packets)"}.get(kind, kind)
+            when = time.strftime("%H:%M", time.localtime(ats[0])) + ("" if len(ats) == 1 else "–" + time.strftime("%H:%M", time.localtime(ats[-1])))
+            out.append(f"  • {what}" + (f" ×{len(ats)}" if len(ats) > 1 else "") + f" · {when}")
     nets = [d for d in devices if d.kind == "WIFI"]
     if nets:
         by_grade: Dict[str, int] = {}

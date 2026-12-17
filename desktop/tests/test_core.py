@@ -390,6 +390,78 @@ class CoreTests(unittest.TestCase):
         # duration words match the phone
         self.assertEqual(core.duration(59), "under a minute"); self.assertEqual(core.duration(61 * 60), "1 h 1 min"); self.assertEqual(core.duration(7200), "2 h")
 
+    def test_ble_spam_watch(self):
+        """Mirror of the app's BleSpamWatch checks: one-shot pop-up floods only, never real earbuds, nothing in the quiet window."""
+        W = core.BleSpamWatch
+        self.assertTrue(W.is_popup_kind({0x004C: bytes([0x07, 0x19, 0x01, 0x0E, 0x20, 0x55])}, {}))  # Apple proximity pairing
+        self.assertTrue(W.is_popup_kind({0x004C: bytes([0x0F, 0x05, 0x01])}, {}))  # Apple Nearby Action
+        self.assertTrue(W.is_popup_kind({}, {0xFE2C: bytes([0x2C, 0xFE, 0x13])}))  # Fast Pair discoverable (model id)
+        self.assertTrue(W.is_popup_kind({0x0006: bytes([0x03, 0x00, 0x80])}, {}))  # Microsoft Swift Pair
+        self.assertFalse(W.is_popup_kind({0x004C: bytes([0x10, 0x05, 0x01])}, {}))  # other Apple type
+        self.assertFalse(W.is_popup_kind({}, {0xFE2C: bytes(range(7))}))  # Fast Pair non-discoverable frame
+        self.assertFalse(W.is_popup_kind({0x004C: b"", 0x0006: b""}, {0xFE2C: b""}))  # empty payloads never index
+        self.assertFalse(W.is_popup_kind({}, {}))
+        # the same bytes through BleAdvert (bleak's 128-bit service-data keys) still count
+        adv = scanners.BleAdvert("5e:00:00:00:00:01", None, -60, {}, [], {"0000fe2c-0000-1000-8000-00805f9b34fb": bytes([0x2C, 0xFE, 0x13])})
+        self.assertTrue(W.is_popup_kind(adv.mfr, adv.svc_data))
+
+        t0 = 1_700_000_000.0
+        bs = W(); st = core.DeviceStore()
+        for i in range(20):  # 20 one-shot packets within 4 s: each device heard exactly once
+            d = st.upsert(f"5e:00:00:00:00:{i:02x}", "BLE", t0 + i * 0.2); d.add_reading(-70 + i % 5, t0 + i * 0.2)
+            bs.on_new_popup_device(d.key, -70 + i % 5, t0 + i * 0.2)
+        self.assertIsNone(bs.check(t0 + 4, st.devices.get)); self.assertFalse(bs.flooding)  # nothing before the one-shot test (5 s)
+        ev = bs.check(t0 + 9, st.devices.get)
+        self.assertIsNotNone(ev); self.assertIn("20 one-shot", ev); self.assertIn("-66 dBm", ev); self.assertTrue(bs.flooding)
+        self.assertIsNone(bs.check(t0 + 12, st.devices.get)); self.assertTrue(bs.flooding)  # no second event for 5 min, still flooding
+        self.assertIsNone(bs.check(t0 + 40, st.devices.get)); self.assertFalse(bs.flooding)  # candidates aged out: over
+        # a device the store already forgot still counts as one-shot (lookup -> None)
+        bs_f = W()
+        for i in range(16):
+            bs_f.on_new_popup_device(f"gone{i}", -80, t0 + i * 0.1)
+        self.assertIsNotNone(bs_f.check(t0 + 8, lambda k: None))
+        # 20 real earbuds that keep advertising: not a flood
+        bs2 = W(); st2 = core.DeviceStore()
+        for i in range(20):
+            d = st2.upsert(f"5f:00:00:00:00:{i:02x}", "BLE", t0 + i * 0.2); d.add_reading(-60, t0 + i * 0.2)
+            bs2.on_new_popup_device(d.key, -60, t0 + i * 0.2)
+        for i in range(20):
+            for k in range(1, 6):
+                st2.devices[f"BLE:5f:00:00:00:00:{i:02x}"].add_reading(-60, t0 + i * 0.2 + k * 1.5)
+        self.assertIsNone(bs2.check(t0 + 9, st2.devices.get)); self.assertFalse(bs2.flooding)
+        # 14 one-shots within 10 s is under the line
+        bs4 = W()
+        for i in range(14):
+            bs4.on_new_popup_device(f"q{i}", -60, t0 + i * 0.2)
+        self.assertIsNone(bs4.check(t0 + 9, lambda k: None)); self.assertFalse(bs4.flooding)
+        # first 30 s after a radio start ignored
+        bs3 = W(); bs3.quiet_until = t0 + 30
+        for i in range(20):
+            bs3.on_new_popup_device(f"x{i}", -60, t0 + i * 0.2)
+        self.assertIsNone(bs3.check(t0 + 9, lambda k: None))
+
+        # a flood reaches the status line (red, named first), the report and the headline; a lone event never counts twice
+        st.security_event(core.SPAM_EVENT, ev, t0 + 9)
+        text, tone = core.status_line(st.active(t0 + 9), True, t0 + 9, spam=True)
+        self.assertEqual(tone, "ALERT"); self.assertTrue(text.startswith("Around this computer, busy: 20 devices; Bluetooth pairing spam is going on right now"), text)
+        self.assertEqual(core.status_line(st.active(t0 + 9), True, t0 + 9)[1], "CALM")  # the flag, not the devices, says spam
+        st.session_start = t0
+        r = core.session_report(st, t0 + 600)
+        self.assertIn("Security: 1 finding", r)
+        self.assertIn("  • Bluetooth pairing spam (Flipper-style pop-up flood; the source can't be named from the packets) · ", r)
+        self.assertNotIn("×1", r)
+        self.assertEqual(core.session_headline(st, t0 + 600), "10 min · 20 addresses · following unknown (no GPS) · 1 security finding")
+        st.security_event(core.SPAM_EVENT, ev, t0 + 400)
+        r = core.session_report(st, t0 + 600)
+        self.assertIn("Security: 2 findings", r); self.assertIn("pop-up flood; the source can't be named from the packets) ×2 · ", r)
+        self.assertEqual(st.timeline[0][1], "SEC")  # logged like the app's SEC line
+        # events before this session's start (a reused store) are not this session's
+        st.session_start = t0 + 500
+        self.assertIn("Security: nothing to report.", core.session_report(st, t0 + 600))
+        # the HUD state carries the red sentence only while the flag is up
+        self.assertIn('"tone":"ALERT"', state_json(st, t0 + 9, "", True, True))
+        self.assertIn('"tone":"CALM"', state_json(st, t0 + 9, "", True))
+
     def test_report_endpoint(self):
         import urllib.request
         from airscope_desktop.server import HudState, serve
