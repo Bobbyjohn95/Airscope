@@ -84,8 +84,11 @@ the project log (and `docs/coworker-history.md` for the old ones), not here.
   report, printed on Ctrl-C and live at /api/report (duration, addresses by kind, Bluetooth devices that came back,
   trackers heard without a 2+ min gap, attack tools, open twins, access points by grade; "unknown" for anything that
   needs GPS; says which radios listened and when the scan itself paused; broadcast names cleaned before they reach a
-  line); sonnet review adopted. Still to do: Places + one-shot BLE spam watch, WlanAPI dBm on Windows, v3.2
-  signatures (Meshtastic is already mirrored; check the rest).*
+  line); sonnet review adopted. 2026-12-17 (desktop run 50131187732): the one-shot BLE pairing-spam watch (the
+  phone's rule: throw-away addresses never heard again, 15+ in 10 s; red status line, one EVENT line per 5 min,
+  counted once in the session report; worded as a rule of thumb, since the packets can't name the source); sonnet
+  review adopted, edge tests at every threshold. Still to do: Places (needs a store on disk), WlanAPI dBm on
+  Windows, v3.2 signatures (Meshtastic is already mirrored; check the rest).*
 
 ## Done (shipped, kept short)
 - v2.7-v2.9 (Nov 2026): owner names, device linking across address changes, attack-tool signatures, evil twins,
