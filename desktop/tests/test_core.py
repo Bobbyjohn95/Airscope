@@ -193,8 +193,24 @@ class CoreTests(unittest.TestCase):
         pack = bytes([0xF0, 25, 2]) + basic + bytes(loc)
         both = core.parse_remote_id(bytes([0x0D, 0x03]) + pack)
         self.assertEqual((both["serial"], round(both["lat"], 7)), ("1581F5BKD225400ABCDE", 33.9234567))
-        nested = bytes([0x0D, 0x04]) + bytes([0xF0, 25, 1]) + bytes([0xF0, 25, 1]) + bytes(22) + basic
+        # the inner pack's first message sits exactly where an unguarded recursion would read the serial
+        nested = bytes([0x0D, 0x04]) + bytes([0xF0, 25, 1]) + bytes([0xF0, 25, 1]) + basic
         self.assertNotIn("serial", core.parse_remote_id(nested))
+        # a 10-message pack stops after 9; a pack with another message size is ignored
+        ten = bytes([0x0D, 0x05]) + bytes([0xF0, 25, 10]) + bytes(loc) * 9 + basic
+        self.assertNotIn("serial", core.parse_remote_id(ten)); self.assertIn("lat", core.parse_remote_id(ten))
+        self.assertEqual(core.parse_remote_id(bytes([0x0D, 0x05]) + bytes([0xF0, 24, 1]) + basic), {})
+        # speed with the 0.75 multiplier; latitude out of range is dropped (longitude alone is not a position)
+        fast = bytearray(loc); fast[1] = 0x01; fast[3] = 100
+        self.assertEqual(core.parse_remote_id(bytes([0x0D, 0x01]) + bytes(fast))["speed_ms"], 100 * 0.75 + 63.75)
+        far = bytearray(loc); far[5:9] = (910_000_000).to_bytes(4, "little", signed=True)
+        self.assertNotIn("lat", core.parse_remote_id(bytes([0x0D, 0x01]) + bytes(far)))
+        # a Basic ID whose UAS ID is all NUL or not printable gives no serial; a non-DJI serial leaves the vendor alone
+        self.assertNotIn("serial", core.parse_remote_id(bytes([0x0D, 0x01, 0x00, 0x12]) + bytes(23)))
+        self.assertNotIn("serial", core.parse_remote_id(bytes([0x0D, 0x01, 0x00, 0x12]) + b"\x01\x02ABC" + bytes(18)))
+        other = core.classify_ble("e2:11:22:33:44:58", None, {}, set(), {0xFFFA: bytes([0x0D, 0x01, 0x00, 0x12]) + b"ABCDEFGHIJ1234567890" + bytes(3)}, self.db, True)
+        self.assertEqual((other.vendor, other.label, other.facts["Drone serial"]), ("", "drone (Remote ID)", "ABCDEFGHIJ1234567890"))
+        self.assertEqual(core.classify_ble("e2:11:22:33:44:59", None, {}, set(), {0xFFFA: bytes([0x0D, 0x01, 0x00])}, self.db, True).label, "drone (Remote ID)")
         # 0xFFFA data without the ASTM app code is NOT a drone (the old desktop rule called every 0xFFFA payload one)
         self.assertIsNone(core.parse_remote_id(bytes([0x0E, 0x01]) + basic))
         not_rid = core.classify_ble("e2:11:22:33:44:57", None, {}, set(), {0xFFFA: bytes([0x0E, 0x01]) + basic}, self.db, True)
@@ -215,6 +231,12 @@ class CoreTests(unittest.TestCase):
         self.assertEqual((sp.category, sp.label, sp.facts["Swift Pair name"]), ("NETWORK", "Windows Swift Pair accessory", "Surface Earbuds"))
         short = core.classify_ble("c3:00:00:00:00:03", None, {0x0006: bytes([0x03, 0x00, 0x80]) + b"Mouse"}, set(), {}, self.db, True)
         self.assertEqual(short.facts["Swift Pair name"], "Mouse")
+        # ("Mouse" above already proves the offset-3 fallback: offset 6 gives "se"); control chars or a 2-char name are no name
+        fallback = core.classify_ble("c3:00:00:00:00:07", None, {0x0006: bytes([0x03, 0x00, 0x80]) + b"\x01\x02\x03Pe"}, set(), {}, self.db, True)
+        self.assertNotIn("Swift Pair name", fallback.facts)
+        self.assertNotIn("Swift Pair name", core.classify_ble("c3:00:00:00:00:08", None, {0x0006: bytes([0x03, 0x00, 0x80, 0, 0, 0]) + b"Hi"}, set(), {}, self.db, True).facts)
+        # Tesla beats the Meshtastic name rule; a tracker named like a Tesla key stays a tracker (same as the phone)
+        self.assertEqual(core.classify_ble("c1:22:33:44:55:68", "S1a87a5a75f3df858C", {}, {0xFCB2}, {}, self.db, True).category, "TRACKER")
         noname = core.classify_ble("c3:00:00:00:00:04", None, {0x0006: bytes([0x03, 0x00, 0x80, 0x01])}, set(), {}, self.db, True)
         self.assertNotIn("Swift Pair name", noname.facts); self.assertEqual(noname.label, "Windows Swift Pair accessory")
         other = core.classify_ble("c3:00:00:00:00:05", None, {0x0006: bytes([0x02, 0x00])}, set(), {}, self.db, True)

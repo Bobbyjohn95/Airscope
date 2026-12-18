@@ -52,8 +52,7 @@ def parse_remote_id(data: bytes) -> Optional[dict]:
     info: dict = {}
 
     def le32(o: int) -> int:
-        v = int.from_bytes(data[o:o + 4], "little", signed=True)
-        return v
+        return int.from_bytes(data[o:o + 4], "little", signed=True)
 
     def message(o: int, in_pack: bool = False) -> None:
         if o >= len(data):
@@ -673,6 +672,22 @@ def classify_ble(addr: str, name: Optional[str], mfr: Dict[int, bytes], uuid16: 
             if lab:
                 c.set("NETWORK", lab, 95)
 
+    # Drone Remote ID: only a payload with the ASTM app code counts (other 0xFFFA data is not a drone)
+    rid = parse_remote_id(svc_data[0xFFFA]) if 0xFFFA in svc_data else None
+    if rid is not None:
+        c.findings.append(Finding(35, "Drone broadcasting FAA Remote ID"))
+        serial = rid.get("serial")
+        if serial:
+            c.facts["Drone serial"] = serial
+            if serial.startswith("1581F"):
+                c.vendor = "DJI"
+        if "lat" in rid:
+            pos = f"{rid['lat']:.5f}, {rid['lon']:.5f}"
+            if "alt_m" in rid:
+                pos += f" · {int(rid['alt_m'])} m alt"
+            c.facts["Drone position"] = pos
+        c.set("DRONE", _with_vendor(c.vendor, "drone (Remote ID)"), 90)
+
     apple = mfr.get(0x004C)
     if apple is not None:
         c.vendor = "Apple"
@@ -724,21 +739,6 @@ def classify_ble(addr: str, name: Optional[str], mfr: Dict[int, bytes], uuid16: 
             tracker("Google Find Hub tag", "Google")
         else:
             c.set("NETWORK", "Eddystone beacon", 60)
-    # Drone Remote ID: only a payload with the ASTM app code counts (other 0xFFFA data is not a drone)
-    rid = parse_remote_id(svc_data[0xFFFA]) if 0xFFFA in svc_data else None
-    if rid is not None:
-        c.findings.append(Finding(35, "Drone broadcasting FAA Remote ID"))
-        serial = rid.get("serial")
-        if serial:
-            c.facts["Drone serial"] = serial
-            if serial.startswith("1581F"):
-                c.vendor = "DJI"
-        if "lat" in rid:
-            pos = f"{rid['lat']:.5f}, {rid['lon']:.5f}"
-            if "alt_m" in rid:
-                pos += f" · {int(rid['alt_m'])} m alt"
-            c.facts["Drone position"] = pos
-        c.set("DRONE", _with_vendor(c.vendor, "drone (Remote ID)"), 90)
     if 0xFE2C in uuid16 or 0xFE2C in svc_data:
         c.set("WEARABLE", _with_vendor(c.vendor, "Fast Pair accessory (earbuds/headphones)"), 66)
     if 0x180D in uuid16:
