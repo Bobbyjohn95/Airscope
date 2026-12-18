@@ -173,6 +173,54 @@ class CoreTests(unittest.TestCase):
         for n in ("Penguins Fan", "Flockhart"):
             self.assertNotEqual(core.classify_ble("c8:11:22:33:44:56", n, {}, set(), {}, self.db, False).category, "POLICE", n)
 
+    def test_remote_id_and_v32_mirror(self):
+        # Same vectors as the phone's logic suite (LogicTest.kt "Remote ID -> DRONE with DJI serial" / "location decode")
+        basic = bytes([0x00, 0x12]) + b"1581F5BKD225400ABCDE" + bytes(3)
+        drone = core.classify_ble("e2:11:22:33:44:55", None, {}, set(), {0xFFFA: bytes([0x0D, 0x01]) + basic}, self.db, True)
+        self.assertEqual((drone.category, drone.vendor, drone.facts["Drone serial"], drone.label, drone.prio),
+                         ("DRONE", "DJI", "1581F5BKD225400ABCDE", "DJI drone (Remote ID)", 90))
+        self.assertTrue(any(f.points == 35 and "Remote ID" in f.text for f in drone.findings))
+        loc = bytearray(25); loc[0] = 0x10
+        loc[5:9] = (339_234_567).to_bytes(4, "little", signed=True); loc[9:13] = (-847_012_345).to_bytes(4, "little", signed=True)
+        loc[15:17] = (2100).to_bytes(2, "little")  # geodetic altitude: (2100 * 0.5) - 1000 = 50 m
+        loc[1] = 0x00; loc[3] = 40  # speed multiplier 0.25 -> 10 m/s
+        rid = core.parse_remote_id(bytes([0x0D, 0x02]) + bytes(loc))
+        self.assertAlmostEqual(rid["lat"], 33.9234567, places=6); self.assertAlmostEqual(rid["lon"], -84.7012345, places=6)
+        self.assertEqual((rid["alt_m"], rid["speed_ms"]), (50.0, 10.0))
+        located = core.classify_ble("e2:11:22:33:44:56", None, {}, set(), {0xFFFA: bytes([0x0D, 0x02]) + bytes(loc)}, self.db, True)
+        self.assertEqual(located.facts["Drone position"], "33.92346, -84.70123 · 50 m alt")
+        # A message pack carries both; a pack inside a pack is ignored (spec, and no crafted recursion)
+        pack = bytes([0xF0, 25, 2]) + basic + bytes(loc)
+        both = core.parse_remote_id(bytes([0x0D, 0x03]) + pack)
+        self.assertEqual((both["serial"], round(both["lat"], 7)), ("1581F5BKD225400ABCDE", 33.9234567))
+        nested = bytes([0x0D, 0x04]) + bytes([0xF0, 25, 1]) + bytes([0xF0, 25, 1]) + bytes(22) + basic
+        self.assertNotIn("serial", core.parse_remote_id(nested))
+        # 0xFFFA data without the ASTM app code is NOT a drone (the old desktop rule called every 0xFFFA payload one)
+        self.assertIsNone(core.parse_remote_id(bytes([0x0E, 0x01]) + basic))
+        not_rid = core.classify_ble("e2:11:22:33:44:57", None, {}, set(), {0xFFFA: bytes([0x0E, 0x01]) + basic}, self.db, True)
+        self.assertNotEqual(not_rid.category, "DRONE"); self.assertNotIn("Drone serial", not_rid.facts)
+        self.assertIsNone(core.parse_remote_id(bytes([0x0D])))
+        self.assertEqual(core.parse_remote_id(bytes([0x0D, 0x01, 0x00])), {})  # too short for a Basic ID: nothing decoded, still Remote ID
+        zero = bytearray(25); zero[0] = 0x10  # lat/lon 0,0 = "no position"
+        self.assertNotIn("lat", core.parse_remote_id(bytes([0x0D, 0x01]) + bytes(zero)))
+        # Tesla phone key (S + 16 hex + C/D/P/R), whole name only
+        tesla = core.classify_ble("c1:22:33:44:55:66", "S1a87a5a75f3df858C", {}, set(), {}, self.db, True)
+        self.assertEqual((tesla.category, tesla.label, tesla.prio), ("VEHICLE", "Tesla vehicle (phone key)", 66))
+        for n in ("S1a87a5a75f3df858X", "S1a87a5a75f3df858", "xS1a87a5a75f3df858C", "S1A87A5A75F3DF858C"):
+            self.assertNotEqual(core.classify_ble("c1:22:33:44:55:67", n, {}, set(), {}, self.db, True).label, "Tesla vehicle (phone key)", n)
+        # Microsoft 0x0006 subtypes: Connected Devices PC vs Swift Pair accessory (name after the 6- or 3-byte header)
+        pc = core.classify_ble("c3:00:00:00:00:01", None, {0x0006: bytes([0x01, 0x09, 0x20]) + bytes(24)}, set(), {}, self.db, True)
+        self.assertEqual(pc.label, "Windows PC (Connected Devices)")
+        sp = core.classify_ble("c3:00:00:00:00:02", None, {0x0006: bytes([0x03, 0x00, 0x80, 0x00, 0x00, 0x00]) + b"Surface Earbuds"}, set(), {}, self.db, True)
+        self.assertEqual((sp.category, sp.label, sp.facts["Swift Pair name"]), ("NETWORK", "Windows Swift Pair accessory", "Surface Earbuds"))
+        short = core.classify_ble("c3:00:00:00:00:03", None, {0x0006: bytes([0x03, 0x00, 0x80]) + b"Mouse"}, set(), {}, self.db, True)
+        self.assertEqual(short.facts["Swift Pair name"], "Mouse")
+        noname = core.classify_ble("c3:00:00:00:00:04", None, {0x0006: bytes([0x03, 0x00, 0x80, 0x01])}, set(), {}, self.db, True)
+        self.assertNotIn("Swift Pair name", noname.facts); self.assertEqual(noname.label, "Windows Swift Pair accessory")
+        other = core.classify_ble("c3:00:00:00:00:05", None, {0x0006: bytes([0x02, 0x00])}, set(), {}, self.db, True)
+        self.assertEqual((other.label, other.prio), ("Microsoft device", 45))
+        self.assertEqual(core.classify_ble("c3:00:00:00:00:06", None, {0x0006: b""}, set(), {}, self.db, True).label, "Microsoft device")
+
     def test_owner(self):
         self.assertEqual(core.owner("Sarah's AirPods"), "Sarah")
         self.assertEqual(core.owner("iPhone de Juan"), "Juan")

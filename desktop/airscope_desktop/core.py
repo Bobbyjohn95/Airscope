@@ -39,6 +39,47 @@ DRONE_NAME = _rx(r"(dji|mavic|tello|skydio|anafi|autel|\bspark-|phantom|fpv|\bmi
 MESHTASTIC_UUID = "6ba1b218-15a8-461f-9fa8-5dcae273eafd"
 MESHTASTIC_NAME = re.compile(r"meshtastic_[0-9a-f]{4}", re.IGNORECASE)  # used with fullmatch
 MESH_RADIO = "Meshtastic mesh radio (LoRa)"
+# Tesla phone key: the car advertises "S" + 16 hex + a letter (C/D/P/R) (same rule as the phone's Patterns.teslaBle)
+TESLA_BLE = re.compile(r"S[0-9a-f]{16}[CDPR]")  # used with fullmatch
+
+
+def parse_remote_id(data: bytes) -> Optional[dict]:
+    """ASTM F3411 drone Remote ID over Bluetooth: service data for UUID 0xFFFA = [app code 0x0D][counter][message...].
+    Mirrors the phone's RemoteId.parseBle. Returns None when the payload is not Remote ID (wrong app code), else a dict
+    with whatever the message carried: serial, lat, lon, alt_m, speed_ms (each may be missing)."""
+    if len(data) < 3 or data[0] != 0x0D:
+        return None
+    info: dict = {}
+
+    def le32(o: int) -> int:
+        v = int.from_bytes(data[o:o + 4], "little", signed=True)
+        return v
+
+    def message(o: int, in_pack: bool = False) -> None:
+        if o >= len(data):
+            return
+        t = (data[o] & 0xF0) >> 4
+        if t == 0x0 and o + 22 <= len(data):  # Basic ID: the UAS ID is 20 ASCII bytes at offset 2
+            s = data[o + 2:o + 22].replace(b"\x00", b"").decode("ascii", "replace").strip()
+            if s and all(" " <= ch <= "~" for ch in s):
+                info["serial"] = s
+        elif t == 0x1 and o + 17 <= len(data):  # Location / vector
+            lat, lon = le32(o + 5) / 1e7, le32(o + 9) / 1e7
+            if lat != 0.0 and lon != 0.0 and -90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0:
+                info["lat"], info["lon"] = lat, lon
+            geo_alt = data[o + 15] | (data[o + 16] << 8)
+            if geo_alt != 0:
+                info["alt_m"] = geo_alt * 0.5 - 1000
+            sp = data[o + 3]
+            info["speed_ms"] = sp * 0.75 + 255 * 0.25 if data[o + 1] & 0x01 else sp * 0.25
+        elif t == 0xF and not in_pack and o + 3 <= len(data):  # Message pack (a pack never holds another pack)
+            size, count = data[o + 1], data[o + 2]
+            if size == 25:
+                for k in range(min(count, 9)):
+                    message(o + 3 + k * size, in_pack=True)
+
+    message(2)
+    return info
 HOTSPOT_NAME = _rx(r"(iphone|android|galaxy|pixel|hotspot|moto|oneplus|redmi|'s phone|^direct-.*android)")
 FLEET_ROUTER_SSID = _rx(r"^(IBR\d{3,4}|R\d{3,4}|AER\d{4}|E\d{3,4}|CBA\d{3,4})(LP\w*)?-[0-9a-f]{3}$")
 
@@ -683,16 +724,41 @@ def classify_ble(addr: str, name: Optional[str], mfr: Dict[int, bytes], uuid16: 
             tracker("Google Find Hub tag", "Google")
         else:
             c.set("NETWORK", "Eddystone beacon", 60)
-    if 0xFFFA in svc_data:
+    # Drone Remote ID: only a payload with the ASTM app code counts (other 0xFFFA data is not a drone)
+    rid = parse_remote_id(svc_data[0xFFFA]) if 0xFFFA in svc_data else None
+    if rid is not None:
         c.findings.append(Finding(35, "Drone broadcasting FAA Remote ID"))
-        c.set("DRONE", "Drone (Remote ID)", 90)
+        serial = rid.get("serial")
+        if serial:
+            c.facts["Drone serial"] = serial
+            if serial.startswith("1581F"):
+                c.vendor = "DJI"
+        if "lat" in rid:
+            pos = f"{rid['lat']:.5f}, {rid['lon']:.5f}"
+            if "alt_m" in rid:
+                pos += f" · {int(rid['alt_m'])} m alt"
+            c.facts["Drone position"] = pos
+        c.set("DRONE", _with_vendor(c.vendor, "drone (Remote ID)"), 90)
     if 0xFE2C in uuid16 or 0xFE2C in svc_data:
         c.set("WEARABLE", _with_vendor(c.vendor, "Fast Pair accessory (earbuds/headphones)"), 66)
     if 0x180D in uuid16:
         c.set("WEARABLE", _with_vendor(c.vendor, "heart-rate sensor"), 62)
     ms = mfr.get(0x0006)
     if ms is not None:
-        c.set("PHONE", "Windows PC (Connected Devices)", 68)
+        sub = ms[0] if ms else None
+        if sub == 0x01:
+            c.set("PHONE", "Windows PC (Connected Devices)", 68)
+        elif sub == 0x03:
+            # Swift Pair name: after the 6-byte header (scenario, flags, reserved, icon, device-class) or the short 3-byte one;
+            # same offsets and the same "3+ printable chars" rule as the phone's Classifier.printable
+            for skip in (6, 3):
+                sp = ms[skip:].decode("utf-8", "replace").replace("\x00", "").strip()
+                if len(sp) >= 3 and all(32 <= ord(ch) <= 126 or ord(ch) > 160 for ch in sp):
+                    c.facts["Swift Pair name"] = sp
+                    break
+            c.set("NETWORK", "Windows Swift Pair accessory", 68)
+        else:
+            c.set("PHONE", "Microsoft device", 45)
     # A tracker stays a tracker whatever else it advertises or calls itself (the name is the sender's choice)
     if c.ble_type not in TRACKERS and any(u.lower() == MESHTASTIC_UUID for u in (uuid128 or ())):
         c.ble_type = MESH_RADIO
@@ -700,7 +766,9 @@ def classify_ble(addr: str, name: Optional[str], mfr: Dict[int, bytes], uuid16: 
         c.set("NETWORK", MESH_RADIO, 85)
 
     if n:
-        if MESHTASTIC_NAME.fullmatch(n) and c.ble_type not in TRACKERS:
+        if TESLA_BLE.fullmatch(n):
+            c.set("VEHICLE", "Tesla vehicle (phone key)", 66)
+        elif MESHTASTIC_NAME.fullmatch(n) and c.ble_type not in TRACKERS:
             if c.ble_type != MESH_RADIO:
                 c.ble_type = MESH_RADIO
                 c.facts["Mesh radio"] = "Named in Meshtastic's default form (Meshtastic_xxxx)"
