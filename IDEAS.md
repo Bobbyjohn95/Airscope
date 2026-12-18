@@ -87,8 +87,11 @@ the project log (and `docs/coworker-history.md` for the old ones), not here.
   line); sonnet review adopted. 2026-12-17 (desktop run 50131187732): the one-shot BLE pairing-spam watch (the
   phone's rule: throw-away addresses never heard again, 15+ in 10 s; red status line, one EVENT line per 5 min,
   counted once in the session report; worded as a rule of thumb, since the packets can't name the source); sonnet
-  review adopted, edge tests at every threshold. Still to do: Places (needs a store on disk), WlanAPI dBm on
-  Windows, v3.2 signatures (Meshtastic is already mirrored; check the rest).*
+  review adopted, edge tests at every threshold. 2026-12-18 (desktop run 50365175250): v3.2 signatures checked
+  against the phone: trackers, Find Hub, Fast Pair and Meshtastic were already mirrored; now also drone Remote ID
+  decoded the phone's way (serial, position, altitude; a 0xFFFA payload without the ASTM app code is no longer called
+  a drone), Tesla phone-key names, and Windows Swift Pair accessories told apart from PCs; sonnet review adopted,
+  tests share the phone's vectors. Still to do: Places (needs a store on disk), WlanAPI dBm on Windows.*
 
 ## Done (shipped, kept short)
 - v2.7-v2.9 (Nov 2026): owner names, device linking across address changes, attack-tool signatures, evil twins,
