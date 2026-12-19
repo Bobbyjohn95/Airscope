@@ -91,7 +91,11 @@ the project log (and `docs/coworker-history.md` for the old ones), not here.
   against the phone: trackers, Find Hub, Fast Pair and Meshtastic were already mirrored; now also drone Remote ID
   decoded the phone's way (serial, position, altitude; a 0xFFFA payload without the ASTM app code is no longer called
   a drone), Tesla phone-key names, and Windows Swift Pair accessories told apart from PCs; sonnet review adopted,
-  tests share the phone's vectors. Still to do: Places (needs a store on disk), WlanAPI dBm on Windows.*
+  tests share the phone's vectors. 2026-12-19 (desktop run 50526260118): a real dBm reading on Windows: the signal now
+  comes from WlanAPI's cached BSS list (the same list netsh prints; nothing is scanned for; ctypes only, no admin)
+  matched by BSSID, netsh's percentage estimate kept for anything it does not list, the status line / session report
+  say which; sonnet review adopted (refusals read as "not readable", honest partial wording); the call path is tested
+  through a fake wlanapi.dll since the Windows runner has no Wi-Fi. Still to do: Places (needs a store on disk).*
 
 ## Done (shipped, kept short)
 - v2.7-v2.9 (Nov 2026): owner names, device linking across address changes, attack-tool signatures, evil twins,
