@@ -93,17 +93,18 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(wlanapi.WLAN_BSS_ENTRY.lRssi.offset, 56)
         self.assertEqual(wlanapi.WLAN_BSS_ENTRY.ulChCenterFrequency.offset, 92)
 
+        import struct
+
+        # Packed by hand at the offsets wlanapi.h documents for x64 (NOT through the ctypes struct, so a wrong
+        # field type or padding in wlanapi.py is caught rather than mirrored): DOT11_SSID 0, uPhyId 36, bssid 40,
+        # type 48, phy 52, lRssi 56, quality 60, inRegDomain 64, beacon 66, timestamps 72/80, caps 88, freq 92,
+        # rate set 96, IE offset/size 352/356.
+        fmt = "<I32sI6s2xiiiIBxH4xQQH2xII252sII"
+        self.assertEqual(struct.calcsize(fmt), 360)
+
         def entry(bssid, rssi, khz, ssid=b"HomeNet"):
-            e = wlanapi.WLAN_BSS_ENTRY()
-            e.dot11Ssid.uSSIDLength = len(ssid)
-            ctypes.memmove(e.dot11Ssid.ucSSID, ssid, len(ssid))
-            for i, b in enumerate(bytes.fromhex(bssid.replace(":", ""))):
-                e.dot11Bssid[i] = b
-            e.lRssi = rssi
-            e.uLinkQuality = 80
-            e.ulChCenterFrequency = khz
-            e.ulIeOffset = 360
-            return bytes(e)
+            return struct.pack(fmt, len(ssid), ssid, 0, bytes.fromhex(bssid.replace(":", "")), 1, 7, rssi, 80, 1, 100,
+                               123456, 654321, 0x0411, khz, 8, b"", 360, 16)
 
         entries = [
             entry("a4:11:22:33:44:55", -47, 5180000),
