@@ -4,7 +4,7 @@ A passive Wi-Fi + Bluetooth LE observer for a laptop, with the same web HUD as t
 separate program that shares the phone app's ideas, vendor tables and signatures, not its code.
 
 ## What it does
-- Reads the Wi-Fi network list your operating system already keeps (Windows: `netsh`; Linux: NetworkManager's
+- Reads the Wi-Fi network list your operating system already keeps (Windows: `netsh` + WlanAPI; Linux: NetworkManager's
   `nmcli`, or `iw` as root) and Bluetooth LE advertisements (through the optional `bleak` package: WinRT on Windows,
   BlueZ on Linux). **It only listens.** Nothing is sent to any device; nothing leaves the computer.
 - Classifies what it sees the way the phone does: phones, wearables, trackers (AirTag away from owner, Tile,
@@ -39,7 +39,9 @@ separate program that shares the phone app's ideas, vendor tables and signatures
   from signal strength only.
 - Wi-Fi updates only as often as the OS rescans (Windows rescans every few seconds while disconnected and much less
   often while connected; NetworkManager every 10–30 s). Nothing is forced.
-- Windows reports signal as a percentage; it is converted to dBm approximately.
+- On Windows the signal is read in dBm from the list Windows keeps (WlanAPI, the same cached scan `netsh` prints;
+  nothing is scanned for). When that list cannot be read, `netsh`'s percentage is converted to dBm approximately;
+  the status line and the session report say which of the two it was.
 - Bluetooth needs `bleak` (`pip install -r requirements.txt`) and a BLE adapter; without it the Wi-Fi part still works.
 
 ## Run from source

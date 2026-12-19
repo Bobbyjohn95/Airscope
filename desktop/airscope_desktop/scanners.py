@@ -2,7 +2,9 @@
 Passive radio input for the desktop beta.
 
 Wi-Fi: the operating system already scans for networks on its own; we only read its list.
-  Windows: `netsh wlan show networks mode=bssid` (cached scan results, no admin needed).
+  Windows: `netsh wlan show networks mode=bssid` (cached scan results, no admin needed) for names and security;
+           the signal in dBm comes from the same cached list through WlanAPI (wlanapi.py) when it can be read,
+           else from netsh's percentage with a rule of thumb.
   Linux:   `nmcli -t ... dev wifi list --rescan no` (NetworkManager's cache, no root) or `iw dev <if> scan` (root).
 BLE: advertisements through the optional `bleak` package (WinRT on Windows, BlueZ on Linux). Receive-only.
 
@@ -17,6 +19,8 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional
+
+from . import wlanapi
 
 
 @dataclass
@@ -105,9 +109,44 @@ def parse_netsh(text: str) -> List[WifiNet]:
     return nets
 
 
+SIGNAL_ESTIMATED = "signal estimated from netsh's %"
+_signal_source = SIGNAL_ESTIMATED
+
+
+def merge_dbm(nets: List[WifiNet], readings: Dict[str, wlanapi.BssReading]) -> int:
+    """Overlay the driver's dBm (and the frequency, when netsh gave none) on the netsh list, matched by BSSID.
+    Networks WlanAPI does not list keep the estimate. Returns how many were matched."""
+    hit = 0
+    for n in nets:
+        r = readings.get(n.bssid)
+        if r is None:
+            continue
+        n.rssi = r.rssi
+        if not n.freq and r.freq:
+            n.freq = r.freq
+        hit += 1
+    return hit
+
+
+def signal_source() -> str:
+    return _signal_source
+
+
 def scan_windows() -> List[WifiNet]:
+    global _signal_source
     out = subprocess.run(["netsh", "wlan", "show", "networks", "mode=bssid"], capture_output=True, text=True, timeout=20, errors="replace")
-    return parse_netsh(out.stdout)
+    nets = parse_netsh(out.stdout)
+    readings = None
+    try:
+        readings = wlanapi.read_bss_readings()
+    except Exception:
+        readings = None
+    if readings:
+        hit = merge_dbm(nets, readings)
+        _signal_source = f"signal in dBm from WlanAPI ({hit} of {len(nets)})" if hit else SIGNAL_ESTIMATED + " (WlanAPI listed none of them)"
+    elif nets:
+        _signal_source = SIGNAL_ESTIMATED + (" (WlanAPI empty)" if readings is not None else " (WlanAPI not readable)")
+    return nets
 
 
 # ----------------------------------------------------------------------------- Linux: nmcli / iw
@@ -199,7 +238,7 @@ def scan_wifi() -> List[WifiNet]:
 
 def wifi_status() -> str:
     if sys.platform.startswith("win"):
-        return "Windows: reading the Wi-Fi list Windows keeps (netsh)" if shutil.which("netsh") else "netsh not found"
+        return ("Windows: reading the Wi-Fi list Windows keeps (netsh), " + _signal_source) if shutil.which("netsh") else "netsh not found"
     if sys.platform.startswith("linux"):
         if shutil.which("nmcli"):
             return "Linux: reading NetworkManager's Wi-Fi list (nmcli)"

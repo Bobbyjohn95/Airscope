@@ -167,6 +167,7 @@ class Scanner:
         return ev
 
     def radios(self) -> str:
+        self.wifi_status = scanners.wifi_status()  # the signal source (WlanAPI dBm / estimate) is known after a pass
         wifi = self.wifi_status if self.last_wifi else "no list yet (" + self.wifi_status + ")"
         return "Wi-Fi: " + wifi + " · Bluetooth: " + self.ble_status
 
@@ -176,7 +177,7 @@ class Scanner:
     def warning(self, now: float) -> str:
         parts = []
         if now - self.last_wifi > 60:
-            parts.append("no Wi-Fi list yet (" + self.wifi_status + ")")
+            parts.append("no Wi-Fi list yet (" + scanners.wifi_status() + ")")
         if self.ble_status not in ("listening",):
             parts.append("BLE " + self.ble_status)
         return " · ".join(parts)

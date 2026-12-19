@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import json  # noqa: E402
 
-from airscope_desktop import core, scanners  # noqa: E402
+from airscope_desktop import core, scanners, wlanapi  # noqa: E402
 from airscope_desktop.__main__ import state_json  # noqa: E402
 
 NETSH = """
@@ -84,6 +84,63 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(len(nets), 2)
         self.assertEqual(nets[0].ssid, "HomeNet"); self.assertEqual(nets[0].rssi, -52); self.assertIn("WPA2", nets[0].caps)
         self.assertIn("[WEP]", nets[1].caps); self.assertTrue(nets[1].wps)
+
+    def test_wlanapi_bss_list(self):
+        """A WLAN_BSS_LIST built the way wlanapi.dll fills one (x64 layout) parses to dBm readings by BSSID."""
+        import ctypes
+        self.assertTrue(wlanapi.layout_ok())
+        self.assertEqual(ctypes.sizeof(wlanapi.WLAN_BSS_ENTRY), 360)
+        self.assertEqual(wlanapi.WLAN_BSS_ENTRY.lRssi.offset, 56)
+        self.assertEqual(wlanapi.WLAN_BSS_ENTRY.ulChCenterFrequency.offset, 92)
+
+        def entry(bssid, rssi, khz, ssid=b"HomeNet"):
+            e = wlanapi.WLAN_BSS_ENTRY()
+            e.dot11Ssid.uSSIDLength = len(ssid)
+            ctypes.memmove(e.dot11Ssid.ucSSID, ssid, len(ssid))
+            for i, b in enumerate(bytes.fromhex(bssid.replace(":", ""))):
+                e.dot11Bssid[i] = b
+            e.lRssi = rssi
+            e.uLinkQuality = 80
+            e.ulChCenterFrequency = khz
+            e.ulIeOffset = 360
+            return bytes(e)
+
+        entries = [
+            entry("a4:11:22:33:44:55", -47, 5180000),
+            entry("a4:11:22:33:44:56", -71, 2437000),
+            entry("00:13:37:aa:3f:2a", 17, 2412000, b"Pineapple_3F2A"),   # impossible RSSI: skipped, estimate kept
+            entry("10:20:30:40:50:60", -88, 0, b""),                       # no frequency: 0, netsh's channel stays
+            entry("00:00:00:00:00:00", -50, 2412000),                      # empty BSSID: skipped
+        ]
+        ies = b"\xdd\x00" * 8
+        hdr = wlanapi.WLAN_BSS_LIST_HEADER(8 + 360 * len(entries) + len(ies), len(entries))
+        buf = bytes(hdr) + b"".join(entries) + ies
+        r = wlanapi.parse_bss_list(buf)
+        self.assertEqual(sorted(r), ["10:20:30:40:50:60", "a4:11:22:33:44:55", "a4:11:22:33:44:56"])
+        self.assertEqual((r["a4:11:22:33:44:55"].rssi, r["a4:11:22:33:44:55"].freq, r["a4:11:22:33:44:55"].ssid), (-47, 5180, "HomeNet"))
+        self.assertEqual((r["10:20:30:40:50:60"].rssi, r["10:20:30:40:50:60"].freq), (-88, 0))
+        # Truncated or lying buffers give nothing rather than garbage
+        self.assertEqual(wlanapi.parse_bss_list(buf[:7]), {})
+        self.assertEqual(wlanapi.parse_bss_list(bytes(wlanapi.WLAN_BSS_LIST_HEADER(10 ** 6, 2)) + entries[0]), {})
+        short = bytes(wlanapi.WLAN_BSS_LIST_HEADER(8 + 360, 3)) + entries[0]   # claims 3, carries 1
+        self.assertEqual(list(wlanapi.parse_bss_list(short)), ["a4:11:22:33:44:55"])
+        self.assertEqual(wlanapi.parse_bss_list(b""), {})
+
+        # Overlay on the netsh list: matched BSSIDs get the driver's dBm, the rest keep the % estimate
+        nets = scanners.parse_netsh(NETSH)
+        self.assertEqual(scanners.merge_dbm(nets, r), 3)
+        by = {n.bssid: n for n in nets}
+        self.assertEqual(by["a4:11:22:33:44:55"].rssi, -47)
+        self.assertEqual(by["a4:11:22:33:44:56"].rssi, -71)
+        self.assertEqual(by["00:13:37:aa:3f:2a"].rssi, -70)        # 60 % -> estimate kept
+        self.assertEqual(by["10:20:30:40:50:60"].rssi, -88)
+        self.assertEqual(by["10:20:30:40:50:60"].freq, 5745)       # netsh's channel 149 kept when WlanAPI carried none
+        self.assertEqual(by["a4:11:22:33:44:56"].freq, 2437)       # netsh's channel 6 agrees
+        self.assertEqual(scanners.merge_dbm(nets, {}), 0)
+        # Not on Windows: the DLL path says so (None), so the caller keeps the estimate
+        if not sys.platform.startswith("win"):
+            self.assertIsNone(wlanapi.read_bss_readings())
+            self.assertEqual(scanners.signal_source(), scanners.SIGNAL_ESTIMATED)
 
 
 class CoreTests(unittest.TestCase):
