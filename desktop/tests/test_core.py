@@ -123,9 +123,17 @@ class ParserTests(unittest.TestCase):
         # Truncated or lying buffers give nothing rather than garbage
         self.assertEqual(wlanapi.parse_bss_list(buf[:7]), {})
         self.assertEqual(wlanapi.parse_bss_list(bytes(wlanapi.WLAN_BSS_LIST_HEADER(10 ** 6, 2)) + entries[0]), {})
-        short = bytes(wlanapi.WLAN_BSS_LIST_HEADER(8 + 360, 3)) + entries[0]   # claims 3, carries 1
-        self.assertEqual(list(wlanapi.parse_bss_list(short)), ["a4:11:22:33:44:55"])
+        short = bytes(wlanapi.WLAN_BSS_LIST_HEADER(8 + 360, 3)) + entries[0]   # claims 3 items in one item's bytes
+        self.assertEqual(wlanapi.parse_bss_list(short), {})
+        self.assertEqual(wlanapi.parse_bss_list(bytes(wlanapi.WLAN_BSS_LIST_HEADER(8 + 360 * 5000, 5000)) + entries[0] * 5000), {})
         self.assertEqual(wlanapi.parse_bss_list(b""), {})
+        # Edges: RSSI 0 and -120 are kept, 1 and -121 skipped; a frequency outside Wi-Fi bands is 0; UTF-8 SSID decoded
+        edges = [entry("02:00:00:00:00:01", 0, 2412000), entry("02:00:00:00:00:02", -120, 5180000),
+                 entry("02:00:00:00:00:03", 1, 2412000), entry("02:00:00:00:00:04", -121, 2412000),
+                 entry("02:00:00:00:00:05", -60, 9999000, "Caf\u00e9 \u00fc".encode())]
+        r2 = wlanapi.parse_bss_list(bytes(wlanapi.WLAN_BSS_LIST_HEADER(8 + 360 * 5, 5)) + b"".join(edges))
+        self.assertEqual(sorted(r2), ["02:00:00:00:00:01", "02:00:00:00:00:02", "02:00:00:00:00:05"])
+        self.assertEqual((r2["02:00:00:00:00:05"].freq, r2["02:00:00:00:00:05"].ssid), (0, "Caf\u00e9 \u00fc"))
 
         # Overlay on the netsh list: matched BSSIDs get the driver's dBm, the rest keep the % estimate
         nets = scanners.parse_netsh(NETSH)
@@ -142,6 +150,96 @@ class ParserTests(unittest.TestCase):
         if not sys.platform.startswith("win"):
             self.assertIsNone(wlanapi.read_bss_readings())
             self.assertEqual(scanners.signal_source(), scanners.SIGNAL_ESTIMATED)
+        # The status phrase for every outcome of a pass
+        t = scanners.signal_source_text
+        self.assertEqual(t(4, 0, None), scanners.SIGNAL_ESTIMATED + " (WlanAPI not readable)")
+        self.assertEqual(t(0, 0, {}), scanners.SIGNAL_ESTIMATED + " (no networks listed yet)")
+        self.assertEqual(t(0, 0, r), scanners.SIGNAL_ESTIMATED + " (no networks listed yet)")
+        self.assertEqual(t(4, 0, {}), scanners.SIGNAL_ESTIMATED + " (WlanAPI empty)")
+        self.assertEqual(t(4, 0, r), scanners.SIGNAL_ESTIMATED + " (WlanAPI listed none of them)")
+        self.assertEqual(t(4, 3, r), "signal in dBm from WlanAPI (3 of 4; the rest estimated from netsh's %)")
+        self.assertEqual(t(4, 4, r), "signal in dBm from WlanAPI (4 of 4)")
+
+    def test_wlanapi_dll_path(self):
+        """The Windows call path against a fake wlanapi.dll: the 532-byte interface stride, every list freed once,
+        the handle closed on every path, refusals (access denied) reported as None, two adapters -> stronger reading."""
+        import ctypes
+        import struct
+        fmt = "<I32sI6s2xiiiIBxH4xQQH2xII252sII"
+
+        def entry(bssid, rssi):
+            return struct.pack(fmt, 7, b"HomeNet", 0, bytes.fromhex(bssid.replace(":", "")), 1, 7, rssi, 80, 1, 100, 1, 2, 0x0411, 2412000, 0, b"", 360, 0)
+
+        lists = [bytes(wlanapi.WLAN_BSS_LIST_HEADER(8 + 360, 1)) + entry("a4:11:22:33:44:55", -70),
+                 bytes(wlanapi.WLAN_BSS_LIST_HEADER(8 + 360 * 2, 2)) + entry("a4:11:22:33:44:55", -50) + entry("a4:11:22:33:44:56", -80)]
+        guids = [bytes(range(16)), bytes(range(16, 32))]
+
+        class FakeDll:
+            def __init__(self, rcs, fail_in=None):
+                self.rcs, self.fail_in, self.freed, self.closed, self.seen = list(rcs), fail_in, 0, 0, []
+                self.keep = []
+                for name in ("WlanOpenHandle", "WlanEnumInterfaces", "WlanGetNetworkBssList", "WlanFreeMemory", "WlanCloseHandle"):
+                    setattr(self, name, (lambda f: (lambda *a: f(*a)))(getattr(self, name)))  # plain functions take .argtypes
+            def WlanOpenHandle(self, ver, res, pneg, phandle):
+                phandle._obj.value = 0x1234
+                return 0
+            def WlanEnumInterfaces(self, h, res, pp):
+                body = b"".join(g + b"\0" * 512 + struct.pack("<i", 1) for g in guids)
+                buf = ctypes.create_string_buffer(bytes(wlanapi.WLAN_INTERFACE_INFO_LIST_HEADER(2, 0)) + body)
+                self.keep.append(buf)
+                pp._obj.value = ctypes.addressof(buf)
+                return 0
+            def WlanGetNetworkBssList(self, h, pguid, pssid, btype, sec, res, pp):
+                self.seen.append(bytes(pguid._obj))
+                i = len(self.seen) - 1
+                if self.fail_in == i:
+                    raise RuntimeError("boom")
+                rc = self.rcs[i]
+                if rc:
+                    return rc
+                buf = ctypes.create_string_buffer(lists[i])
+                self.keep.append(buf)
+                pp._obj.value = ctypes.addressof(buf)
+                return 0
+            def WlanFreeMemory(self, p):
+                self.freed += 1
+            def WlanCloseHandle(self, h, res):
+                self.closed += 1
+                return 0
+
+        real_platform, real_windll = sys.platform, getattr(ctypes, "WinDLL", None)
+        try:
+            sys.platform = "win32"
+            fake = FakeDll([0, 0])
+            ctypes.WinDLL = lambda name: fake
+            r = wlanapi.read_bss_readings()
+            self.assertEqual(fake.seen, guids)                       # second GUID found 532 bytes after the first
+            self.assertEqual((fake.freed, fake.closed), (3, 1))      # two BSS lists + the interface list, one close
+            self.assertEqual({k: v.rssi for k, v in r.items()}, {"a4:11:22:33:44:55": -50, "a4:11:22:33:44:56": -80})
+
+            fake = FakeDll([5, 5])                                   # ERROR_ACCESS_DENIED on both adapters -> None
+            ctypes.WinDLL = lambda name: fake
+            self.assertIsNone(wlanapi.read_bss_readings())
+            self.assertEqual((fake.freed, fake.closed), (1, 1))
+
+            fake = FakeDll([5, 0])                                   # one refused, one answered -> readings
+            ctypes.WinDLL = lambda name: fake
+            self.assertEqual(sorted(wlanapi.read_bss_readings()), ["a4:11:22:33:44:55", "a4:11:22:33:44:56"])
+            self.assertEqual((fake.freed, fake.closed), (2, 1))
+
+            fake = FakeDll([0, 0], fail_in=1)                        # an exception mid-way still frees and closes
+            ctypes.WinDLL = lambda name: fake
+            self.assertIsNone(wlanapi.read_bss_readings())
+            self.assertEqual((fake.freed, fake.closed), (2, 1))
+
+            ctypes.WinDLL = lambda name: (_ for _ in ()).throw(OSError("no dll"))
+            self.assertIsNone(wlanapi.read_bss_readings())
+        finally:
+            sys.platform = real_platform
+            if real_windll is None:
+                del ctypes.WinDLL
+            else:
+                ctypes.WinDLL = real_windll
 
 
 class CoreTests(unittest.TestCase):

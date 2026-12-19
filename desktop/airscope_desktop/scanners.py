@@ -141,12 +141,21 @@ def scan_windows() -> List[WifiNet]:
         readings = wlanapi.read_bss_readings()
     except Exception:
         readings = None
-    if readings:
-        hit = merge_dbm(nets, readings)
-        _signal_source = f"signal in dBm from WlanAPI ({hit} of {len(nets)})" if hit else SIGNAL_ESTIMATED + " (WlanAPI listed none of them)"
-    elif nets:
-        _signal_source = SIGNAL_ESTIMATED + (" (WlanAPI empty)" if readings is not None else " (WlanAPI not readable)")
+    _signal_source = signal_source_text(len(nets), merge_dbm(nets, readings) if readings else 0, readings)
     return nets
+
+
+def signal_source_text(total: int, hit: int, readings: Optional[Dict[str, wlanapi.BssReading]]) -> str:
+    """One honest phrase for where the dBm figures came from on this pass."""
+    if readings is None:
+        return SIGNAL_ESTIMATED + " (WlanAPI not readable)"
+    if total == 0:
+        return SIGNAL_ESTIMATED + " (no networks listed yet)"
+    if hit == 0:
+        return SIGNAL_ESTIMATED + (" (WlanAPI listed none of them)" if readings else " (WlanAPI empty)")
+    if hit < total:
+        return f"signal in dBm from WlanAPI ({hit} of {total}; the rest estimated from netsh's %)"
+    return f"signal in dBm from WlanAPI ({hit} of {total})"
 
 
 # ----------------------------------------------------------------------------- Linux: nmcli / iw

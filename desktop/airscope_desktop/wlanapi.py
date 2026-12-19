@@ -18,7 +18,8 @@ import sys
 from dataclasses import dataclass
 from typing import Dict, Optional
 
-# Documented x64 sizes (wlanapi.h); if the ctypes layout on this machine differs, the readings are not trusted.
+# Documented sizes (wlanapi.h, same on x86 and x64 under MSVC); if the ctypes layout here differs, nothing is trusted.
+MAX_LIST_BYTES = 16 * 1024 * 1024
 BSS_ENTRY_SIZE = 360
 INTERFACE_INFO_SIZE = 532
 DOT11_BSS_TYPE_ANY = 3
@@ -80,7 +81,7 @@ class BssReading:
 
 
 def layout_ok() -> bool:
-    """True when ctypes lays the structures out exactly as the Windows x64 ABI does (the sizes the DLL will fill)."""
+    """True when ctypes lays the structures out exactly as the Windows ABI does (the sizes the DLL will fill)."""
     return ctypes.sizeof(WLAN_BSS_ENTRY) == BSS_ENTRY_SIZE and ctypes.sizeof(WLAN_INTERFACE_INFO) == INTERFACE_INFO_SIZE
 
 
@@ -93,7 +94,7 @@ def parse_bss_list(buf: bytes) -> Dict[str, BssReading]:
         return out
     head = WLAN_BSS_LIST_HEADER.from_buffer_copy(buf[:hdr])
     n = head.dwNumberOfItems
-    if n > 4096 or head.dwTotalSize > len(buf):
+    if n > 4096 or head.dwTotalSize > len(buf) or hdr + n * BSS_ENTRY_SIZE > head.dwTotalSize:
         return out
     for i in range(n):
         start = hdr + i * BSS_ENTRY_SIZE
@@ -116,7 +117,9 @@ def parse_bss_list(buf: bytes) -> Dict[str, BssReading]:
 
 
 def read_bss_lists_raw() -> Optional[list]:
-    """Windows only: one bytes copy of the WLAN_BSS_LIST per wireless interface, or None when it cannot be read."""
+    """Windows only: one bytes copy of the WLAN_BSS_LIST per wireless interface, or None when it cannot be read
+    (not Windows, no DLL, an error opening or enumerating, or every interface refusing the list, e.g. access denied
+    while location access is off). An empty list means the interfaces answered and had nothing."""
     if not sys.platform.startswith("win") or not layout_ok():
         return None
     try:
@@ -137,6 +140,7 @@ def read_bss_lists_raw() -> Optional[list]:
     if dll.WlanOpenHandle(WLAN_API_VERSION, None, ctypes.byref(negotiated), ctypes.byref(handle)) != 0:
         return None
     lists: list = []
+    refused = 0
     try:
         p_ifaces = ctypes.c_void_p()
         if dll.WlanEnumInterfaces(handle, None, ctypes.byref(p_ifaces)) != 0 or not p_ifaces.value:
@@ -151,11 +155,12 @@ def read_bss_lists_raw() -> Optional[list]:
                 p_list = ctypes.c_void_p()
                 rc = dll.WlanGetNetworkBssList(handle, ctypes.byref(guid), None, DOT11_BSS_TYPE_ANY, 0, None, ctypes.byref(p_list))
                 if rc != 0 or not p_list.value:
+                    refused += 1
                     continue
                 try:
                     lhdr = WLAN_BSS_LIST_HEADER.from_address(p_list.value)
                     total = int(lhdr.dwTotalSize)
-                    if 0 < total <= 8 + 4096 * BSS_ENTRY_SIZE:
+                    if 0 < total <= MAX_LIST_BYTES:
                         lists.append(ctypes.string_at(p_list.value, total))
                 finally:
                     dll.WlanFreeMemory(p_list)
@@ -165,6 +170,8 @@ def read_bss_lists_raw() -> Optional[list]:
         return None
     finally:
         dll.WlanCloseHandle(handle, None)
+    if not lists and refused:
+        return None
     return lists
 
 
@@ -175,5 +182,8 @@ def read_bss_readings() -> Optional[Dict[str, BssReading]]:
         return None
     out: Dict[str, BssReading] = {}
     for buf in raw:
-        out.update(parse_bss_list(buf))
+        for bssid, r in parse_bss_list(buf).items():
+            prev = out.get(bssid)
+            if prev is None or r.rssi > prev.rssi:   # two adapters hearing the same AP: keep the stronger reading
+                out[bssid] = r
     return out
