@@ -96,6 +96,15 @@ the project log (and `docs/coworker-history.md` for the old ones), not here.
   matched by BSSID, netsh's percentage estimate kept for anything it does not list, the status line / session report
   say which; sonnet review adopted (refusals read as "not readable", honest partial wording); the call path is tested
   through a fake wlanapi.dll since the Windows runner has no Wi-Fi. Still to do: Places (needs a store on disk).*
+  **Places on desktop, proposal (2026-12-20, needs K's yes: it is the first thing the desktop beta would write to
+  disk).** A laptop has no GPS, so "where am I" would come from the Wi-Fi network the computer is joined to (SSID +
+  BSSID, read from netsh / nmcli, nothing new scanned): one place per joined network, named after it ("Home" = joined to
+  the home network), the phone's rule otherwise (30+ min on 3 different days learns a place; afterwards fixed gear with a
+  fixed address never seen there is "new here"; phones, wearables, vehicles and random addresses never count). Store:
+  one small text file in the user's data folder, same tab format as the phone's dump (`%LOCALAPPDATA%\AirScope\places.tsv`
+  on Windows, `$XDG_DATA_HOME/airscope/places.tsv` else), only written when `--places` is given, so the default run
+  stays as it is today (nothing on disk). Risk: low (reads what the scan already has; a file K can delete); the open
+  question is whether K wants the desktop beta to keep anything between runs at all. Size: ~150 lines + tests, one run.
 
 ## Done (shipped, kept short)
 - v2.7-v2.9 (Nov 2026): owner names, device linking across address changes, attack-tool signatures, evil twins,
