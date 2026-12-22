@@ -75,10 +75,26 @@ object Updater {
         return if (File(updatesDir(ctx), "AirScope-$b.apk").exists()) b else 0
     }
 
+    /** A build whose install session has been committed: never commit it twice (installPendingAsync after onStop). */
+    @Volatile var committedBuild = 0
+
+    /**
+     * Can the pending build be installed right now? Null when yes, else the reason, WITHOUT touching anything: the
+     * in-app button checks this before it stops a scan, so a refused install never leaves the scan off.
+     */
+    fun installProblem(ctx: Context): String? {
+        val app = ctx.applicationContext
+        val build = pendingBuild(app)
+        if (build <= 0) return "No update is waiting"
+        if (!app.packageManager.canRequestPackageInstalls()) return "Allow \"Install unknown apps\" for AirScope first"
+        if (busy.get()) return "An update check is still running; try again in a moment"
+        return verify(app, File(updatesDir(app), "AirScope-$build.apk"), build)
+    }
+
     /** The one-line notice shown in the app and the notification while an update waits. */
     fun readyText(build: Int, scanning: Boolean): String =
         "AirScope build $build is downloaded and checked. Close AirScope and open it again to install it" +
-            (if (scanning) " (the scan stops first; the trip report is kept)." else ".")
+            (if (scanning) " (the scan stops first; its trip report arrives as a notification)." else ".")
 
     fun checkAsync(ctx: Context, manual: Boolean, done: ((String) -> Unit)? = null) {
         val app = ctx.applicationContext
@@ -176,9 +192,11 @@ object Updater {
             val file = File(updatesDir(app), "AirScope-$build.apk")
             verify(app, file, build)?.let { return it }
             Prefs.putString(app, PREF_RESULT, "Installing build $build…")
+            committedBuild = build
             install(app, file, build)
             return null
         } catch (e: Exception) {
+            committedBuild = 0
             Prefs.putString(app, PREF_RESULT, "Update install failed: ${e.message}")
             return e.message ?: "unknown error"
         } finally {
@@ -197,12 +215,14 @@ object Updater {
             if (Engine.running || uiVisible || !busy.compareAndSet(false, true)) return@Thread
             try {
                 val build = Prefs.getLong(app, PREF_PENDING_BUILD).toInt()
-                if (build <= 0 || build <= installedBuild(app) || !app.packageManager.canRequestPackageInstalls()) return@Thread
+                if (build <= 0 || build == committedBuild || build <= installedBuild(app) || !app.packageManager.canRequestPackageInstalls()) return@Thread
                 val file = File(updatesDir(app), "AirScope-$build.apk")
                 if (!file.exists() || verify(app, file, build) != null) return@Thread
                 Prefs.putString(app, PREF_RESULT, "Installing build $build…")
+                committedBuild = build
                 install(app, file, build)
             } catch (e: Exception) {
+                committedBuild = 0
                 Prefs.putString(app, PREF_RESULT, "Update install failed: ${e.message}")
             } finally {
                 busy.set(false)

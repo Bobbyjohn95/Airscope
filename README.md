@@ -13,7 +13,7 @@ broadcast. It never connects to, jams, deauths or transmits to anything.
 - **A new release now asks you to restart, and does it for you.** When a build has been downloaded and checked, you
   get a notification ("New AirScope update: restart to install") and, in the app, a notice that cannot be swiped away:
   "AirScope build N is downloaded and checked. Close AirScope and open it again to install it." Its one button,
-  CLOSE & INSTALL, stops the scan if one is running (the trip report is kept), installs the build and closes the app;
+  CLOSE & INSTALL, checks first that the install can go ahead, then stops the scan if one is running (its trip report arrives as a notification), installs the build and closes the app;
   open it again and it carries on, scanning resumed if it was. Before, an update waited quietly until you happened to
   leave the app or stop scanning. Nothing about where updates come from, how they are checked or the signing key
   changed.

@@ -72,6 +72,8 @@ object Prefs {
     fun putString(ctx: Context, key: String, v: String) = p(ctx).edit().putString(key, v).apply()
     fun getBool(ctx: Context, key: String, def: Boolean) = p(ctx).getBoolean(key, def)
     fun putBool(ctx: Context, key: String, v: Boolean) = p(ctx).edit().putBoolean(key, v).apply()
+    /** Written before returning: for a value that must survive the process being killed right after (an install). */
+    fun putBoolNow(ctx: Context, key: String, v: Boolean) { p(ctx).edit().putBoolean(key, v).commit() }
     fun getLong(ctx: Context, key: String) = p(ctx).getLong(key, 0L)
     fun putLong(ctx: Context, key: String, v: Long) = p(ctx).edit().putLong(key, v).apply()
 }

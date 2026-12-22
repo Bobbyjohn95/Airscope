@@ -144,7 +144,8 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         mode = runCatching { Mode.valueOf(Prefs.getString(this, "mode", Mode.ALL.name)) }.getOrDefault(Mode.ALL)
         setContentView(buildUi())
-        if (savedInstanceState == null) showIntro()
+        // Not when opened from an alert notification: what you tapped for must not hide behind a poster.
+        if (savedInstanceState == null && intent?.getStringExtra(Notifier.EXTRA_SELECT) == null && intent?.getBooleanExtra(Notifier.EXTRA_TRIP, false) != true) showIntro()
         radar.viewMode = runCatching { MapView3D.ViewMode.valueOf(Prefs.getString(this, "view_mode", "CITY")) }.getOrDefault(MapView3D.ViewMode.CITY)
         radar.onViewChanged = { Prefs.putString(this, "view_mode", radar.viewMode.name) }
         radar.predictedRoute = { Engine.geo.predicted }
@@ -216,42 +217,61 @@ class MainActivity : Activity() {
         Updater.pendingBuild(this).takeIf { it > 0 }?.let { showUpdateReady(it) }
     }
 
+    override fun onPause() {
+        super.onPause()
+        Updater.onReady = null // never keep a gone activity alive from a static field
+        ui.removeCallbacks(ticker) // scanning continues in ScanService
+        headingTracker.stop()
+        Engine.heading = null
+    }
+
     /** A verified update waits: the app asks to be closed and reopened (K's rule), and does it on the button. */
     private var updateDialogBuild = 0
     private fun showUpdateReady(build: Int) {
         if (isFinishing || isDestroyed || build <= 0 || updateDialogBuild == build) return
         updateDialogBuild = build
         val scanning = Engine.running
+        if (!packageManager.canRequestPackageInstalls()) {
+            // Not a dead end: the one thing in the way is a system switch, so offer it (and let this notice be dismissed).
+            AlertDialog.Builder(this)
+                .setTitle("New update: restart AirScope")
+                .setMessage("AirScope build $build is downloaded and checked, but Android does not let AirScope install its own updates yet. " +
+                    "Turn on \"Allow from this source\" for AirScope, then come back.")
+                .setPositiveButton("ALLOW INSTALLS") { _, _ -> updateDialogBuild = 0; startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
+                .setNegativeButton("LATER") { _, _ -> updateDialogBuild = 0 }
+                .show()
+            return
+        }
         AlertDialog.Builder(this)
             .setTitle("New update: restart AirScope")
             .setMessage(Updater.readyText(build, scanning) + "\n\nAirScope closes when you tap the button; open it again afterwards" +
-                (if (scanning) " and scanning picks up by itself." else "."))
+                (if (scanning) " and scanning picks up by itself." else ".") + " If Android asks you to confirm the install, a notification takes you there.")
             .setCancelable(false)
             .setPositiveButton("CLOSE & INSTALL") { _, _ -> closeAndInstall(build, scanning) }
             .show()
     }
 
     private fun closeAndInstall(build: Int, scanning: Boolean) {
+        // Everything that can refuse is checked BEFORE the scan is stopped, so a refused install never leaves you unscanned.
+        Updater.installProblem(this)?.let { updateDialogBuild = 0; toast("Update: $it"); return }
         if (scanning) ScanService.stop(this)
         toast("Installing build $build: AirScope will close")
         Thread {
-            if (scanning) { var n = 0; while (Engine.running && n++ < 40) Thread.sleep(100) }
-            Thread.sleep(500)
-            // The stop cleared "was_running"; set it again so the updated app resumes the scan when reopened.
-            if (scanning) Prefs.putBool(this, "was_running", true)
+            if (scanning) { var n = 0; while (Engine.running && n++ < 60) Thread.sleep(100) }
+            if (Engine.running) { runOnUiThread { updateDialogBuild = 0; toast("The scan did not stop; update not installed. Try again.") }; return@Thread }
+            if (scanning) {
+                Engine.lastTrip?.let { Notifier.trip(this, it) } // the process is about to be killed: the report lives on as a notification
+                Thread.sleep(300)
+                Prefs.putBoolNow(this, "was_running", true) // the stop cleared it; written synchronously so the updated app resumes
+            }
             val problem = Updater.installPendingNow(this)
             runOnUiThread {
-                if (problem != null) { updateDialogBuild = 0; toast("Update: $problem") }
-                else finishAndRemoveTask()
+                if (problem != null) {
+                    updateDialogBuild = 0; toast("Update: $problem")
+                    if (scanning && granted(Manifest.permission.ACCESS_FINE_LOCATION)) ScanService.start(this)
+                } else finishAndRemoveTask()
             }
         }.apply { isDaemon = true }.start()
-    }
-
-    override fun onPause() {
-        super.onPause()
-        ui.removeCallbacks(ticker) // scanning continues in ScanService
-        headingTracker.stop()
-        Engine.heading = null
     }
 
     // ---------- permissions / setup ----------

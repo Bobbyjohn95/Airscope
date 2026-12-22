@@ -22,7 +22,7 @@ class IntroView(ctx: Context, private val onDone: () -> Unit) : View(ctx) {
             "AirScope only listens. It never connects to, probes or transmits to anything.",
             "Tap a device to track it; long-press a row for everything the app knows about it.",
             "The sentence at the top is the radar's honest summary: cyan calm, amber watch, red alert.",
-            "\"Following you\" needs the same device at 3 places 1.5 km apart. Under 2 km it says \"so far\".",
+            "\"Following you\" needs the same device heard 3 times across 1.5 km of your way. Under 2 km it says \"so far\".",
             "Walk, Drive and Home modes pick themselves; MORE → Mode pins one with its own radius and alerts.",
             "Four buzz patterns: 3 long = following, fast 4 = attack tool, 1 firm = camera, 2 short = tracker.",
             "A rough position (network or last known) centres the map; only a real GPS fix places devices.",
@@ -46,7 +46,7 @@ class IntroView(ctx: Context, private val onDone: () -> Unit) : View(ctx) {
     private val mono = Typeface.MONOSPACE
     private val bold = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
 
-    init { isClickable = true; setBackgroundColor(Ui.BG) }
+    init { isClickable = true; setBackgroundColor(Ui.BG); contentDescription = "AirScope loading screen. Tap to skip." }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_DOWN) finish()
@@ -67,10 +67,11 @@ class IntroView(ctx: Context, private val onDone: () -> Unit) : View(ctx) {
 
         // Poster: the figure fills the height, right of centre; the title sits over its left edge.
         art?.let {
-            val ah = h; val aw = ah * 600f / 800f
-            val left = (w - aw) * 0.72f
+            // Drawn at most 1600 px tall (the vector caches a bitmap of its bounds) and scaled up to the screen.
+            val ah = minOf(h, 1600f); val aw = ah * 600f / 800f; val sc = h / ah
+            val left = (w / sc - aw) * 0.72f
             it.setBounds(left.toInt(), 0, (left + aw).toInt(), ah.toInt())
-            it.draw(c)
+            c.save(); c.scale(sc, sc); it.draw(c); c.restore()
         }
         // Scanlines: cheap, drawn once per frame as thin lines
         p.style = Paint.Style.FILL; p.color = Color.BLACK; p.alpha = 46
@@ -104,7 +105,7 @@ class IntroView(ctx: Context, private val onDone: () -> Unit) : View(ctx) {
         p.color = Ui.GRID; c.drawRect(bx, by, bx + bw, by + 6 * dp, p)
         p.color = Ui.CYAN; c.drawRect(bx, by, bx + bw * frac, by + 6 * dp, p)
         p.color = Ui.DIM; p.textSize = 11 * dp
-        c.drawText(if (frac < 1f) "LOADING" else "READY", bx, by + 24 * dp, p)
+        c.drawText("LOADING", bx, by + 24 * dp, p)
         val skip = "TAP TO SKIP"
         c.drawText(skip, bx + bw - p.measureText(skip), by + 24 * dp, p)
 

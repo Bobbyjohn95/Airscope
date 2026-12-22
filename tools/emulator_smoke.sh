@@ -226,7 +226,8 @@ shot 02d-intro
 sleep 3.5
 ensure_app
 screen_text > "$OUT/02e-after-intro.txt"
-if grep -qE "TAP TO SKIP|LOADING|READY" "$OUT/02e-after-intro.txt" 2>/dev/null; then note "WARN: intro screen still up 4 s after launch (check 02d-intro.png / 02e)"; else note "  intro screen gone by itself ✓ (see 02d-intro.png for the art)"; fi
+if grep -q "AirScope loading screen" "$OUT/ui.xml" 2>/dev/null; then note "WARN: intro screen still up 4 s after launch (check 02d-intro.png / 02e)"; else note "  intro screen gone by itself ✓ (see 02d-intro.png for the art)"; fi
+if grep -q "CLOSE & INSTALL" "$OUT/ui.xml" 2>/dev/null; then note "WARN: the update notice is up with nothing pending"; fi
 
 note "-- start scanning, walk a 30 m loop for 45 s"
 tap "START"
