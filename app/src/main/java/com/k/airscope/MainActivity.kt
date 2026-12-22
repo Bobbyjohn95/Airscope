@@ -382,8 +382,9 @@ class MainActivity : Activity() {
         val dialog = AlertDialog.Builder(this)
             .setTitle(if (firstRun) "Set up AirScope" else "Setup check")
             .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("Done") { _, _ -> if (firstRun && !Prefs.getBool(this, "tour_seen", false)) { Prefs.putBool(this, "tour_seen", true); ui.post { showGuide() } } }
+            .setPositiveButton("Done", null)
             .create()
+        if (firstRun) dialog.setOnDismissListener { if (!Prefs.getBool(this, "tour_seen", false)) { Prefs.putBool(this, "tour_seen", true); ui.post { showGuide() } } }
         if (firstRun) box.addView(text("Tap each item that isn't ✓ yet. AirScope only listens: it never connects to or transmits to other devices.\n", 12.5f, Color.LTGRAY))
         for (c in items) {
             val mark = if (c.ok) "✓" else if (c.title.startsWith("Optional")) "○" else "✗"
@@ -978,13 +979,13 @@ class MainActivity : Activity() {
             |Green = ordinary. Amber = medium: a tracker, an open network, something that keeps turning up. Red = high. Violet = a mapped camera or police station from OpenStreetMap. Dim rows are outside your scan radius (still tracked, never alerting).
             |
             |THE CHIPS
-            |Filters: ALL, phones, wearables & audio, trackers, cameras & IoT, vehicles, drones, networks, security. The 🔍 searches names, makers and addresses.
+            |Filters: ALL, PHONES, WEAR/AUDIO, TRACKERS, CAMS/IOT, VEHICLES, DRONES, POLICE/EMS/ALPR, NETWORKS, SECURITY. The 🔍 searches names, makers and addresses.
             |
             |THE MAP
-            |You are the cyan dot; the ring is how sure the fix is. Solid marks are placed devices, hollow ones are at their estimated distance in an unknown direction. ◎ follows you, N turns the map, + / − zoom. Drag, pinch, twist; 3D / DRIVE / RADAR switch the view.
+            |You are the cyan dot; the ring is how sure the fix is. Solid marks are placed devices, hollow ones are at their estimated distance in an unknown direction. ◎ follows you; N / ⬆ switches between north-up and heading-up; + / − zoom. Drag, pinch, twist. The view button cycles RADAR, MAP, 3D and DRIVE.
             |
             |THE BUTTONS
-            |START/STOP the scan (STOP writes a trip report). ENV: how far signals carry (auto picks indoor / outdoor / car). R: scan radius. LOG: the timeline. WI-FI / BLE switch a radio's rows off. HUD: a page for an iPhone on the same Wi-Fi. MORE: everything else.
+            |START/STOP the scan (STOP writes a trip report). ENV: how far signals carry (auto picks open / outdoor, home / indoor, office / dense or inside a car). R: scan radius (devices beyond it are dimmed and never alert). LOG: the timeline. WI-FI / BLE switch that radio's scanning off. HUD: a page for an iPhone on the same Wi-Fi. MORE: everything else.
             |
             |TAP A ROW to track that device (the bar above the list tells you what to do to place it). LONG-PRESS a row for every fact the app has, and to mark it as yours or ignored.
             |
@@ -1165,11 +1166,16 @@ class MainActivity : Activity() {
             adapter.items = if (showTimeline) s.timeline else vis
             adapter.notifyDataSetChanged()
             val empty = when {
-                showTimeline -> null
+                showTimeline -> if (s.timeline.isEmpty()) "No log lines yet: the timeline fills as devices appear, come back or score higher." else null
                 vis.isNotEmpty() -> null
-                !s.scanning -> "Nothing listed: tap START. Wi-Fi networks show within 8 s, Bluetooth devices at once; tap a row to track it."
-                s.devices.isNotEmpty() -> "Everything heard is outside this filter or the scan radius: tap ALL, or R: to widen the radius."
-                else -> "Listening… Wi-Fi networks show within 8 s, Bluetooth devices at once. Nothing heard yet is a real result: a quiet place."
+                s.devices.isNotEmpty() && q.isNotEmpty() -> "Nothing matches \"$q\": tap the 🔍 chip's ✕ to clear the search."
+                s.devices.isNotEmpty() -> "Nothing heard fits this chip: tap ALL to see everything."
+                !s.scanning -> "Nothing listed: tap START. Wi-Fi networks show after the first scan, Bluetooth devices at once; tap a row to track it."
+                !Engine.wifiOn && !Engine.bleOn -> "Both radios are switched off here (WI-FI and BLE buttons): nothing can be listed."
+                !Engine.wifiOn -> "Wi-Fi rows are switched off (WI-FI button); no Bluetooth device heard yet."
+                !Engine.bleOn -> "Bluetooth rows are switched off (BLE button); no Wi-Fi network heard yet."
+                missingRuntime().isNotEmpty() -> "A permission is missing, so Android hides scan results: MORE → Setup & permissions."
+                else -> "Listening… Wi-Fi networks show after the first scan (a few seconds; Android may throttle them), Bluetooth devices at once."
             }
             setIfChanged(emptyLine, empty ?: "")
             emptyLine.visibility = if (empty == null) View.GONE else View.VISIBLE
@@ -1241,6 +1247,7 @@ class MainActivity : Activity() {
 
     private inner class RowAdapter : BaseAdapter() {
         var items: List<Any> = emptyList()
+        private val selectedRowBg by lazy { Neon.CutCorner(Neon.MAGENTA, Ui.SELECT_BG, dp(1).toFloat(), dp(5).toFloat()) }
         override fun getCount() = items.size
         override fun getItem(position: Int): Any = items[position]
         override fun getItemId(position: Int) = position.toLong()
@@ -1257,7 +1264,7 @@ class MainActivity : Activity() {
                     tv.text = deviceLine(item)
                     tv.setTextColor(if (item.kind == Kind.MAP) Ui.VIOLET else Ui.levelColor(item.level))
                     tv.alpha = if (!item.inRadius || item.priority < 0) 0.45f else 1f
-                    tv.background = if (item.key == selectedKey) Neon.CutCorner(Neon.MAGENTA, Ui.SELECT_BG, dp(1).toFloat(), dp(5).toFloat()) else null
+                    tv.background = if (item.key == selectedKey) selectedRowBg else null
                 }
                 is DeviceStore.LogEntry -> {
                     tv.tag = null
@@ -1286,15 +1293,24 @@ class MainActivity : Activity() {
         }
 
         val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val titleView = text("", 17f, Ui.CYAN, bold = true).apply { text = Neon.title(); letterSpacing = 0.06f }
+        val titleView = text("", 17f, Ui.CYAN, bold = true).apply {
+            text = Neon.title(); letterSpacing = 0.03f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(4), 0, dp(4))
+        }
         Neon.glow(titleView, Ui.CYAN)
         titleRow.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         titleRow.addView(TextView(this).apply {
             text = "?"; textSize = 13f; typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD); gravity = Gravity.CENTER
             setTextColor(Neon.MAGENTA); background = Neon.button(this@MainActivity, Neon.MAGENTA)
             contentDescription = "What am I looking at?"
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info); info.className = Button::class.java.name
+                }
+            }
             setOnClickListener { showGuide() }
         }, LinearLayout.LayoutParams(dp(30), dp(30)))
+        // A 48 dp touch target around the 30 dp mark
+        titleRow.post { val b = titleRow.getChildAt(1); val r = android.graphics.Rect(); b.getHitRect(r); r.inset(-dp(9), -dp(9)); titleRow.touchDelegate = android.view.TouchDelegate(r, b) }
         root.addView(titleRow)
         // One plain sentence: what the radar thinks right now (StatusLine.kt); the figures follow underneath.
         voice = text(StatusLine.idle().text, 13f, Ui.CYAN).apply { setPadding(0, dp(2), 0, dp(2)) }

@@ -19,7 +19,6 @@
   h1 { font-size:16px; margin:0; letter-spacing:.08em; text-shadow:0 0 10px var(--cyan); }
   h1 span { color:var(--magenta); text-shadow:0 0 8px var(--magenta); }
   /* cyberpunk (v3.7): cut corners, scanlines over the map */
-  .cut { clip-path:polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
   #mapWrap::after { content:""; position:absolute; inset:0; pointer-events:none;
     background:repeating-linear-gradient(to bottom, rgba(0,0,0,.16) 0 1.2px, transparent 1.2px 4px); }
   /* The phone's own sentence (v3.3 status line), repeated here word for word; coloured by its tone. */
@@ -42,7 +41,8 @@
   .row button,label.btn { flex:1; background:transparent; color:var(--cyan); border:1px solid var(--cyan); font:inherit; font-size:12px;
            padding:9px 4px; border-radius:0; letter-spacing:.05em; text-align:center; cursor:pointer;
            clip-path:polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
-  .item.sel { border-left:2px solid var(--magenta); }
+  .item.sel { box-shadow:inset 2px 0 0 var(--magenta); }
+  .chip { clip-path:polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); border-radius:0; }
   input[type=file] { display:none; }
   #list { border-top:1px solid var(--grid); margin-top:6px; }
   .item { padding:7px 4px; border-bottom:1px solid var(--grid); white-space:pre-wrap; word-break:break-word; font-size:12px; }

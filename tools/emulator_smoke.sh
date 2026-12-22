@@ -210,6 +210,10 @@ shot 01-setup-checklist
 screen_text > "$OUT/01-setup-checklist.txt"
 tap "Done"
 sleep 2
+# v3.7: the guide opens by itself once after the first-run setup
+screen_text > "$OUT/01b-tour.txt"
+if grep -q "THE SENTENCE AT THE TOP" "$OUT/01b-tour.txt" 2>/dev/null; then note "  first-run tour (guide) opened by itself ✓"; shot 01b-tour; dismiss "Got it"; else note "  first-run tour not in the dump after setup Done (check 02-main-idle.png)"; dismiss "Got it" >/dev/null 2>&1 || true; fi
+sleep 1
 shot 02-main-idle
 
 note "-- the look (v3.3.3): launcher icon in the app drawer, then a cold start for the splash screen"

@@ -8,13 +8,14 @@ broadcast. It never connects to, jams, deauths or transmits to anything.
 - **The look:** angular cut-corner buttons and chips with neon strokes, a glow under the title, "// PASSIVE RF HUD"
   in magenta, scanlines over the map, a magenta edge on the row you are tracking. Same monospace type, same dark
   palette underneath (cyan calm, amber watch, red alert, violet for mapped cameras), so nothing you learned changes.
-  The web HUD for the iPhone got the same treatment. None of it costs anything per frame: the shapes are static, the
-  scanlines a fixed pattern, the glow one shadow on one line of text.
+  The web HUD for the iPhone got the title, chips, buttons and scanlines too. It stays cheap: the shapes are static
+  drawables, the scanlines one fixed pattern composited over the map, the glow one shadow on one line of text.
 - **"What am I looking at?"** The ? next to the title (also MORE → guide) explains the screen top to bottom in plain
   words: the sentence, the numbers line, the colours, the chips, the map marks, every button, and what tapping or
-  long-pressing a row does. It opens by itself once, right after the first-run setup.
-- **An empty list now says why.** "Tap START…", "Listening… Wi-Fi networks show within 8 s, Bluetooth devices at
-  once", or "everything heard is outside this filter or the scan radius: tap ALL, or R: to widen it", instead of a blank.
+  long-pressing a row does. It opens by itself once, when the first-run setup closes.
+- **An empty list now says why.** "Tap START…", "Listening… Wi-Fi networks show after the first scan, Bluetooth
+  devices at once", "nothing heard fits this chip: tap ALL", "nothing matches your search", "Wi-Fi rows are switched
+  off", or "a permission is missing", instead of a blank.
 
 ## What's new in v3.5: a loading screen, and a clear "restart to update"
 - **A loading screen on every open**, the way a game opens: AirScope's poster art (an original goth-cyberpunk
