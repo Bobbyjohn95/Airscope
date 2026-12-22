@@ -799,7 +799,8 @@ class MapView3D(ctx: Context) : View(ctx) {
         for (it in items) {
             val d = it.d
             val alpha = (anim[d.key]?.a ?: 1f)
-            val col = if (d.kind == Kind.MAP) Ui.VIOLET else Ui.levelColor(d.level)
+            // Mapped nodes: violet for the kinds that alert and police stations; dim for CCTV / traffic / guard posts
+            val col = if (d.kind == Kind.MAP) (if (d.category == Category.POLICE || d.mapType == "speed_camera") Ui.VIOLET else Ui.DIM) else Ui.levelColor(d.level)
             val sel = d.key == selectedKey
             if (!d.inRadius && !sel) continue // outside the scan radius: not drawn (still in the list)
 

@@ -89,6 +89,20 @@ class GeoTracker {
     val alprLoaded: Boolean get() = alprAt > 0L
     private var alprFetching = false
     private var alprFailAt = 0L
+    // ---- statewide data (Georgia): every mapped surveillance node, kept on the phone (Statewide.kt)
+    @Volatile var statewide: List<Alpr> = emptyList()
+        private set
+    @Volatile private var statewideIndex: Statewide.Index = Statewide.Index(emptyList())
+    @Volatile var statewideAt = 0L
+        private set
+    @Volatile var statewideFetching = false
+        private set
+    private val statewideLock = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** "cell 4 of 9 · 812 so far" while downloading; the last error afterwards; empty when idle. */
+    @Volatile var statewideProgress: String = ""
+        private set
+    private var statewideAutoTriedAt = 0L
+    private var statewideAutoCheckedAt = 0L
     private var mapFetching = false
     private var mapFailAt = 0L
     private var warn: String? = null
@@ -153,6 +167,7 @@ class GeoTracker {
         executor = ex
         if (chunks.isEmpty()) loadMapCache()
         if (alprs.isEmpty()) loadAlprCache()
+        if (statewide.isEmpty() && statewideAt == 0L) loadStatewideAsync()
         if (ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             warn = "Location permission needed for GPS and the map"
             return
@@ -205,6 +220,7 @@ class GeoTracker {
      */
     fun tick() {
         if (lm == null) return
+        if (statewideAt != 0L) maybeAutoFetchStatewide()
         if (rough) {
             val ageS = ((SystemClock.elapsedRealtimeNanos() - roughNanos) / 1_000_000_000L).coerceAtLeast(0L)
             if (FixPolicy.roughExpired(ageS)) clearRough()
@@ -471,6 +487,107 @@ class GeoTracker {
         }.apply { isDaemon = true }.start()
     }
 
+    // ---------------------------------------------------------------- statewide (Georgia)
+
+    private fun loadStatewideAsync() {
+        val ctx = app ?: return
+        val h = handler ?: return
+        Thread {
+            val loaded = try { Statewide.deserialize(File(ctx.filesDir, Statewide.FILE).readText()) } catch (_: Exception) { null }
+            h.post {
+                if (loaded != null && statewide.isEmpty()) { statewide = loaded.list; statewideIndex = Statewide.Index(loaded.list); statewideAt = loaded.fetchedAt }
+                else if (loaded == null && statewideAt == 0L) statewideAt = -1L // nothing usable on disk: known, so the auto-download may start
+                maybeAutoFetchStatewide()
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    /** Download by itself when there is nothing on the phone or it is a week old, and only over an unmetered network. */
+    private fun maybeAutoFetchStatewide() {
+        val ctx = app ?: return
+        val now = System.currentTimeMillis()
+        if (now - statewideAutoCheckedAt < 60_000) return // the network check once a minute, not every tick
+        statewideAutoCheckedAt = now
+        val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        val unmetered = caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
+        val validated = caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        if (!Statewide.shouldAutoFetch(statewideAt != 0L, statewideAt, statewideFetching, statewideAutoTriedAt, now, unmetered, validated)) return
+        statewideAutoTriedAt = now
+        fetchStatewide("weekly refresh over Wi-Fi")
+    }
+
+    /**
+     * Downloads the whole state, cell by cell, on a background thread; any thread may call it. Keeps the old data
+     * until the new set is complete (a half-downloaded state would be a map with holes that looked finished).
+     */
+    fun fetchStatewide(reason: String): Boolean {
+        val ctx = app ?: return false
+        val h = handler ?: return false
+        if (!statewideLock.compareAndSet(false, true)) return false
+        statewideFetching = true
+        statewideProgress = "starting…"
+        Thread {
+            var error: String? = null
+            var list: List<Alpr> = emptyList()
+            var now = 0L
+            try {
+                val cells = Statewide.cells()
+                val all = ArrayList<Alpr>()
+                for ((i, cell) in cells.withIndex()) {
+                    statewideProgress = "cell ${i + 1} of ${cells.size} · ${all.size} so far"
+                    var got: List<Alpr>? = null
+                    var last: String? = null
+                    for (attempt in 1..3) { // a busy server gets a second and third chance before the whole state is given up
+                        try { got = Statewide.parse(download(Statewide.query(cell))); break }
+                        catch (e: Throwable) { last = e.message ?: e.javaClass.simpleName; if (attempt < 3) Thread.sleep(4_000L * attempt) }
+                    }
+                    if (got == null) { error = "cell ${i + 1} of ${cells.size}: $last"; break }
+                    all += got
+                }
+                now = System.currentTimeMillis()
+                if (error == null) {
+                    list = all.distinctBy { it.id }
+                    // Written to a temp file and renamed: a kill mid-write can never leave a half state that looks finished
+                    val f = File(ctx.filesDir, Statewide.FILE); val tmp = File(ctx.filesDir, Statewide.FILE + ".tmp")
+                    tmp.writeText(Statewide.serialize(list, now))
+                    if (!tmp.renameTo(f)) { f.delete(); if (!tmp.renameTo(f)) error = "couldn't save the file" }
+                }
+            } catch (e: Throwable) {
+                error = e.message ?: e.javaClass.simpleName
+                now = System.currentTimeMillis()
+            }
+            val err = error
+            h.post {
+                try {
+                    if (err == null) {
+                        statewide = list; statewideIndex = Statewide.Index(list); statewideAt = now
+                        statewideProgress = ""
+                        Engine.store.log("SYS", "Georgia data ($reason): " + Statewide.summary(list, now, now))
+                        android.util.Log.i("AirScope", "Georgia data ($reason): " + Statewide.summary(list, now, now))
+                    } else {
+                        statewideProgress = "failed: $err"
+                        Engine.store.log("SYS", "Georgia data download failed ($reason): $err")
+                        android.util.Log.w("AirScope", "Georgia data download failed ($reason): $err")
+                    }
+                } finally {
+                    statewideFetching = false
+                    statewideLock.set(false)
+                    Engine.publish()
+                }
+            }
+        }.apply { isDaemon = true }.start()
+        return true
+    }
+
+    /** The statewide summary line for the MORE menu / dialog. */
+    fun statewideSummary(now: Long = System.currentTimeMillis()): String = when {
+        statewideFetching -> "Downloading Georgia data: $statewideProgress"
+        statewide.isEmpty() -> "No Georgia data on the phone yet" + (if (statewideProgress.isNotEmpty()) " ($statewideProgress)" else "")
+        else -> Statewide.summary(statewide, statewideAt, now) + (if (statewideProgress.startsWith("failed")) " · last refresh $statewideProgress" else "")
+    }
+
     private fun loadAlprCache() {
         readCache("alpr_cache.txt")?.let { (la, lo, at, json) ->
             try {
@@ -481,12 +598,20 @@ class GeoTracker {
         }
     }
 
-    /** Mapped cameras near a PRECISE fix (a rough position would put a camera "127 m away" that may be 1 km off). */
+    /**
+     * Mapped nodes near a PRECISE fix (a rough position would put a camera "127 m away" that may be 1 km off): the
+     * live 8 km set plus the statewide set. Alerting kinds within 3 km; map-only kinds (CCTV, police stations, ...)
+     * within 1 km and at most the 40 nearest, so a downtown of CCTV cannot bury the list.
+     */
     fun hits(): List<AlprHit> {
         if (rough) return emptyList()
         val la = lat ?: return emptyList()
         val lo = lon ?: return emptyList()
-        return AlprLogic.hits(alprs, la, lo, 3_000.0)
+        val merged = Statewide.merge(alprs, statewideIndex.near(la, lo, 3_000.0))
+        val all = AlprLogic.hits(merged, la, lo, 3_000.0)
+        val alerting = all.filter { it.alpr.alerts }
+        val mapOnly = all.filter { !it.alpr.alerts && it.dist <= 1_000.0 }.take(40)
+        return (alerting + mapOnly).sortedBy { it.dist }
     }
 
     /** Cameras that should alert now (each at most once per 20 minutes). */
@@ -494,6 +619,7 @@ class GeoTracker {
         if (!alprEnabled || now - lastRawAt > 10_000) return emptyList()
         val out = ArrayList<AlprHit>()
         for (h in hits()) {
+            if (!h.alpr.alerts) continue
             if (!AlprLogic.shouldAlert(h, speed, course)) continue
             if (now - (lastAlert[h.alpr.id] ?: 0L) < 20 * 60_000L) continue
             lastAlert[h.alpr.id] = now
@@ -524,7 +650,7 @@ class GeoTracker {
                 if (c.responseCode != 200) throw IllegalStateException("HTTP ${c.responseCode}")
                 val body = c.inputStream.bufferedReader().use { it.readText() }
                 // Overpass reports timeouts / overload as HTTP 200 with a "remark" and partial data: not a success.
-                if (OVERPASS_ERROR.containsMatchIn(body)) throw IllegalStateException("Overpass busy")
+                if (Statewide.serverRemark(body, OVERPASS_ERROR)) throw IllegalStateException("Overpass busy")
                 AlprLogic.notJsonReason(body)?.let { throw IllegalStateException(it) } // try the next server
                 return body
             } catch (e: Exception) {

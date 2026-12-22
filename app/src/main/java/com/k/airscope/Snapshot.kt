@@ -57,7 +57,7 @@ class DeviceView(
     val secTags: List<String> = emptyList(),
     /** A separated/stand-alone BLE tracker type (the kinds the app alerts on), not a phone near its owner. */
     val bleTracker: Boolean = false,
-    /** For mapped rows: "ALPR" or "gunshot_detector". */
+    /** For mapped rows: "ALPR", "gunshot_detector", "speed_camera", "traffic", "camera", "guard" or "police_station". */
     val mapType: String = "",
 ) {
     /** "↻3" when it came back this session, else "". */
@@ -185,11 +185,15 @@ class Snapshot(
             a.direction?.let { facts += "Camera faces" to it }
             facts += "Position" to String.format(java.util.Locale.US, "%.5f, %.5f", a.lat, a.lon)
             facts += "Bearing from you" to "${h.bearing.toInt()}° (${Geo.cardinal(h.bearing)})"
+            a.name?.let { if (a.type != "police_station") facts += "Name" to it }
+            val police = a.type == "ALPR" || a.type == "gunshot_detector" || a.type == "police_station"
+            // Only the alerting kinds score; a CCTV or a police station is information on the map, not a threat level
+            val score = if (!a.alerts) 10 else if (h.dist < 300) 60 else 30
             return DeviceView(
-                key = "MAP:${a.id}", id = "osm:${a.id}", kind = Kind.MAP, category = Category.POLICE,
+                key = "MAP:${a.id}", id = "osm:${a.id}", kind = Kind.MAP, category = if (police) Category.POLICE else Category.CAMERA_IOT,
                 title = a.title(), name = "", vendor = a.manufacturer ?: "", detail = "mapped · ${Geo.cardinal(h.bearing)}",
                 rssi = 0, avg = 0, dist = h.dist, lo = h.dist * 0.95, hi = h.dist * 1.05, distSrc = "GPS + mapped location",
-                score = if (h.dist < 300) 60 else 30, level = if (h.dist < 300) Level.HIGH else Level.MEDIUM,
+                score = score, level = if (!a.alerts) Level.LOW else if (h.dist < 300) Level.HIGH else Level.MEDIUM,
                 flags = listOf("Mapped ${a.kindLabel()} ${fmtDistUnit(h.dist)} ${Geo.cardinal(h.bearing)}"),
                 facts = facts, ageSec = 0, lastSec = 0, trusted = false,
                 angle = h.bearing.toFloat(), bearing = h.bearing.toFloat(), lat = a.lat, lon = a.lon, errM = 5.0,

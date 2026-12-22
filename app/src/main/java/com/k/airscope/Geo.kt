@@ -138,22 +138,35 @@ object HeadingMath {
     }
 }
 
-/** A mapped surveillance device from OpenStreetMap (DeFlock tagging). */
+/**
+ * A mapped surveillance node from OpenStreetMap (DeFlock tagging for ALPRs). Since v3.6 also CCTV ("camera"),
+ * traffic cameras, speed cameras, guard posts and police stations, statewide (see [Statewide]).
+ */
 data class Alpr(
     val id: Long,
     val lat: Double,
     val lon: Double,
-    val type: String, // "ALPR" or "gunshot_detector"
+    val type: String, // "ALPR", "gunshot_detector", "speed_camera", "traffic", "camera", "guard", "police_station"
     val manufacturer: String?,
     val operator: String?,
     val direction: String?,
+    val name: String? = null,
 ) {
-    fun kindLabel() = if (type == "gunshot_detector") "gunshot detector" else "ALPR camera"
+    /** Raises a camera alert (the rest is map and list only). */
+    val alerts: Boolean get() = type in Statewide.ALERT_TYPES
+    /** Counts as a camera for the status line ("2 cameras within 500 m"): the kinds the app alerts on, not CCTV. */
+    val countsAsCamera: Boolean get() = type == "ALPR" || type == "speed_camera"
 
-    fun title(): String = when {
-        type == "gunshot_detector" -> (manufacturer?.let { "$it " } ?: "") + "gunshot detector (mapped)"
-        manufacturer != null -> "$manufacturer ALPR (mapped)"
-        else -> "ALPR camera (mapped)"
+    fun kindLabel() = Statewide.typeLabel(type)
+
+    fun title(): String = when (type) {
+        "gunshot_detector" -> (manufacturer?.let { "$it " } ?: "") + "gunshot detector (mapped)"
+        "ALPR" -> if (manufacturer != null) "$manufacturer ALPR (mapped)" else "ALPR camera (mapped)"
+        "police_station" -> (name ?: "Police station") + " (mapped)"
+        "speed_camera" -> "Speed camera (mapped)"
+        "traffic" -> "Traffic camera (mapped)"
+        "guard" -> "Guard post (mapped)"
+        else -> (if (operator != null) "$operator camera" else "Camera (CCTV)") + " (mapped)"
     }
 }
 
@@ -233,6 +246,7 @@ object AlprLogic {
                 manufacturer = tags["manufacturer"] as? String ?: tags["brand"] as? String,
                 operator = tags["operator"] as? String,
                 direction = (tags["direction"] ?: tags["camera:direction"])?.toString(),
+                name = Statewide.clean(tags["name"] as? String),
             )
         }
     }

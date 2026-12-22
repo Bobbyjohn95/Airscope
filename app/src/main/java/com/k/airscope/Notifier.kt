@@ -207,7 +207,7 @@ object Notifier {
         val text = listOfNotNull(
             a.operator?.let { "Operator: $it" },
             a.direction?.let { "Camera faces: $it" },
-            "Mapped on OpenStreetMap (DeFlock).",
+            if (a.type == "ALPR") "Mapped on OpenStreetMap (DeFlock)." else "Mapped on OpenStreetMap.",
         ).joinToString("\n")
         val id = slotId(200_000, 8, "MAP:${a.id}")
         // A passed camera stops mattering after a while: the alert clears itself after 20 minutes.

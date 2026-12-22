@@ -428,7 +428,7 @@
     }).sort((u, v) => u.depth - v.depth);
     hits = [];
     for (const { d, an, placed, cand } of items) {
-      const col = d.kind === "MAP" ? "#b388ff" : (COLORS[d.level] || COLORS.LOW), sel = d.key === selected;
+      const col = d.kind === "MAP" ? (d.cat === "POLICE" || /speed camera/i.test(d.name || "") ? "#b388ff" : "#4f8a99") : (COLORS[d.level] || COLORS.LOW), sel = d.key === selected;
       if (placed) {
         if (d.kind === "MAP") {
           const f = (d.facts || []).find((x) => x[0] === "Camera faces"); const dir = f ? parseFloat(f[1]) : NaN;
