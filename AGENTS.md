@@ -22,9 +22,12 @@ becomes a release that the phone installs **by itself**. That makes the bar for 
 2. Push the branch. CI runs the JVM tests, builds, and runs the app on an Android 15 emulator
    (`tools/emulator_smoke.sh`). Download the `emulator-report` artifact and **look at the screenshots** and
    `summary.txt`. No release is published from a branch.
-3. Only when CI is green and the screenshots look right: fast-forward `main` (`git merge --ff-only`) and push.
+3. **Full-app test pass before every release (K, 2026-12-22):** besides the suites, run a bug hunt of the whole app
+   by independent agents on a different model (code, not conclusions), and get at least three green emulator runs of
+   the release branch, reading every screenshot. Anything found gets fixed first; the release waits.
+4. Only when CI is green and the screenshots look right: fast-forward `main` (`git merge --ff-only`) and push.
    `main` runs the same pipeline and publishes `build-N`.
-4. Put a short, plain-language entry at the top of `README.md` ("What's new") for anything K will notice.
+5. Put a short, plain-language entry at the top of `README.md` ("What's new") for anything K will notice.
 
 ## Benchmarks to keep (regressions are bugs)
 - `tools/dev_check.sh bench` placement benchmark, 200 trials x 5 scenarios: **way-off <= 10 of ~95 located**,

@@ -10,6 +10,39 @@ the project log (and `docs/coworker-history.md` for the old ones), not here.
 
 ## Queue (in order)
 
+K's asks of 2026-12-22 (in chat, all approved; build in this order, one release per item when green):
+
+### A. Location: "waiting for GPS" on the phone
+- **What:** the app sat at "waiting for GPS" on K's phone. Causes found in GeoTracker: fixes worse than ±150 m were
+  thrown away (a first GPS fix or GrapheneOS network location is often ±200 m–2 km, so nothing ever showed), a
+  last-known position older than 2 min was ignored, the fused provider (Android 12+, no Play Services needed) was
+  never asked, and the status never said why (Location off? no satellites? indoors?). Fix: keep the precise path as it
+  is (device placement still needs ±20 m), add a "rough position" (±N m, from network / fused / last known) that
+  centres the map and loads the camera data, and a status that says what it is waiting for and what to do.
+- **Status:** in progress (branch `gps-rough-position`).
+
+### B. Georgia statewide surveillance data ("scan all of Georgia for more of everything")
+- **What:** every mapped surveillance device in the state of Georgia (US), all types (ALPR, gunshot detectors, CCTV,
+  traffic, speed, Flock/Axon where tagged), kept on the phone for offline use, instead of only ALPR + gunshot within
+  8 km of the fix. Same Overpass source (no new host), one statewide query per type, cached; the 8 km query stays as the
+  live refresh. Map and alerts tell the types apart (a CCTV is not an ALPR). Size: ~300 lines + tests.
+- **Status:** approved 2026-12-22, not started.
+
+### C. Cyberpunk look + friendlier, more helpful UI
+- **What:** full restyle (K: "cybernetic and cyber punk like"): neon palette (magenta / cyan / acid green), scanline
+  and glow effects where they cost nothing, angular panels, monospace HUD type; across the app, the map and the web
+  HUD. Plus "more user friendly and helpful": plain-words explanations next to every number, a first-run tour, the
+  setup checklist that says what to do, fewer taps to the common things (START, mode, trip report, places).
+  Build 2 variants through the emulator and show K screenshots. Size: large, several runs; the look and the
+  usability pieces may ship separately.
+- **Status:** approved 2026-12-22, not started.
+
+### D. Standing rule (K, 2026-12-22): test the entire app before every release
+- Before anything is merged to main: a full-app test pass, every time: the JVM suites, a bug hunt of the whole app by
+  independent agents on a different model (briefed with the code, not conclusions), and at least THREE green emulator
+  runs of the release branch with every screenshot read by eye. Fix what turns up first; the release waits.
+  Written into AGENTS.md as part of the ship path.
+
 ### 1. v3.0 — A map that runs smooth and cool
 - **What:** draw the street layer (roads, areas, buildings, labels) once into a bitmap and reuse it until the camera
   moves; redraw only the live layer (you, devices, circles, overlays) each frame. Invalidate on pan/zoom/tilt/new tiles.
