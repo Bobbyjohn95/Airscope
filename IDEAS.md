@@ -19,7 +19,9 @@ K's asks of 2026-12-22 (in chat, all approved; build in this order, one release 
   never asked, and the status never said why (Location off? no satellites? indoors?). Fix: keep the precise path as it
   is (device placement still needs ±20 m), add a "rough position" (±N m, from network / fused / last known) that
   centres the map and loads the camera data, and a status that says what it is waiting for and what to do.
-- **Status:** in progress (branch `gps-rough-position`).
+- **Status:** shipped 2026-12-22 as build 127 (README "v3.4"); 5 green branch runs, opus review of the diff + three
+  sonnet whole-app bug hunts, 14 verified defects fixed in the same release (see README). Judgement calls from the
+  hunt are under "Parked" for K.
 
 ### B. Georgia statewide surveillance data ("scan all of Georgia for more of everything")
 - **What:** every mapped surveillance device in the state of Georgia (US), all types (ALPR, gunshot detectors, CCTV,
