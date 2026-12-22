@@ -574,7 +574,7 @@ shot 16-restart-no-fix
 screen_text > "$OUT/16-restart-no-fix.txt"
 RP=$(grep -oE "(last known position[^\"<]*|rough position ±[^\"<]*|waiting for GPS[^\"<]*|no position: Location[^\"<]*)" "$OUT/16-restart-no-fix.txt" 2>/dev/null | head -1)
 if [ -n "$RP" ]; then note "  restart without a fix ✓ $RP"
-elif grep -qE "GPS ±[0-9.]+ m" "$OUT/16-restart-no-fix.txt" 2>/dev/null; then note "WARN: restart without a new fix shows a live 'GPS ±' (an old fix shown as current?) : $(grep -oE 'GPS ±[^\"<]{0,40}' "$OUT/16-restart-no-fix.txt" | head -1)"
+elif grep -qE "GPS ±[0-9.]+ m" "$OUT/16-restart-no-fix.txt" 2>/dev/null; then note "  restart: the emulator's GPS re-sent its last fix live (normal here: it repeats 'geo fix' forever), so the rough path is covered by the logic tests only: $(grep -oE 'GPS ±[^\"<]{0,40}' "$OUT/16-restart-no-fix.txt" | head -1)"
 else note "  restart without a fix: text not in the dump (dumps are flaky; check 16-restart-no-fix.png)"; fi
 stop_scan >/dev/null 2>&1 || true
 dismiss "OK" >/dev/null 2>&1 || true
