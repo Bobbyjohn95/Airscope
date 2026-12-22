@@ -56,6 +56,8 @@ class MainActivity : Activity() {
     private lateinit var btnCompass: TextView
     private lateinit var status: TextView
     private lateinit var voice: TextView
+    /** Plain words under the list when it is empty: what the app is doing and when something will show up. */
+    private lateinit var emptyLine: TextView
     private lateinit var btnRadius: Button
     private var searchChip: TextView? = null
     /** Current search text (lowercase); empty = everything. */
@@ -380,7 +382,7 @@ class MainActivity : Activity() {
         val dialog = AlertDialog.Builder(this)
             .setTitle(if (firstRun) "Set up AirScope" else "Setup check")
             .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("Done", null)
+            .setPositiveButton("Done") { _, _ -> if (firstRun && !Prefs.getBool(this, "tour_seen", false)) { Prefs.putBool(this, "tour_seen", true); ui.post { showGuide() } } }
             .create()
         if (firstRun) box.addView(text("Tap each item that isn't ✓ yet. AirScope only listens: it never connects to or transmits to other devices.\n", 12.5f, Color.LTGRAY))
         for (c in items) {
@@ -540,6 +542,7 @@ class MainActivity : Activity() {
         pm.menu.add(0, 18, 0, "Alert sounds & vibration…")
         pm.menu.add(0, 8, 0, "Diagnostics")
         pm.menu.add(0, 9, 0, "Offline map for this area…")
+        pm.menu.add(0, 20, 0, "What am I looking at? (guide)")
         pm.menu.add(0, 6, 0, "About & limits")
         pm.menu.add(0, 10, 0, "Exit (stop everything)")
         pm.setOnMenuItemClickListener {
@@ -559,6 +562,7 @@ class MainActivity : Activity() {
                 13 -> showLan()
                 14 -> showSecurityLog()
                 15 -> showPlaces()
+                20 -> showGuide()
                 17 -> cycleScanMode()
                 18 -> runCatching { startActivity(Notifier.alertSettingsIntent(this)) }
                     .onFailure { toast("Open the phone's Settings → Apps → AirScope → Notifications to set a sound per alert kind") }
@@ -960,6 +964,35 @@ class MainActivity : Activity() {
         }
     }
 
+    /** "What am I looking at?": the screen explained in plain words, top to bottom (K: "more user friendly and helpful"). */
+    private fun showGuide() {
+        if (isFinishing || isDestroyed) return
+        val msg = """
+            |THE SENTENCE AT THE TOP
+            |AirScope's honest summary of right now: where you seem to be, how busy the air is, and whether anything is following you. Cyan = calm, amber = worth a look, red = act (something follows you, an attack tool, or a fake copy of a network you know). "So far" means not enough ground covered yet to judge.
+            |
+            |THE NUMBERS LINE
+            |WIFI / BLE = how many networks and Bluetooth devices are heard. HIGH = how many scored high. "located 3/9" = how many the app has placed on the map (it needs you to move; a phone can't tell direction standing still). GPS ±5 m = how sure the position is. "Walk / Drive / Home mode" picks itself; MORE → Mode pins one.
+            |
+            |COLOURS IN THE LIST
+            |Green = ordinary. Amber = medium: a tracker, an open network, something that keeps turning up. Red = high. Violet = a mapped camera or police station from OpenStreetMap. Dim rows are outside your scan radius (still tracked, never alerting).
+            |
+            |THE CHIPS
+            |Filters: ALL, phones, wearables & audio, trackers, cameras & IoT, vehicles, drones, networks, security. The 🔍 searches names, makers and addresses.
+            |
+            |THE MAP
+            |You are the cyan dot; the ring is how sure the fix is. Solid marks are placed devices, hollow ones are at their estimated distance in an unknown direction. ◎ follows you, N turns the map, + / − zoom. Drag, pinch, twist; 3D / DRIVE / RADAR switch the view.
+            |
+            |THE BUTTONS
+            |START/STOP the scan (STOP writes a trip report). ENV: how far signals carry (auto picks indoor / outdoor / car). R: scan radius. LOG: the timeline. WI-FI / BLE switch a radio's rows off. HUD: a page for an iPhone on the same Wi-Fi. MORE: everything else.
+            |
+            |TAP A ROW to track that device (the bar above the list tells you what to do to place it). LONG-PRESS a row for every fact the app has, and to mark it as yours or ignored.
+            |
+            |AirScope only listens. It never connects to, probes or transmits to anything.
+        """.trimMargin()
+        AlertDialog.Builder(this).setTitle("What am I looking at?").setMessage(msg).setPositiveButton("Got it", null).show()
+    }
+
     private fun showAbout() {
         AlertDialog.Builder(this).setTitle("About AirScope").setMessage(
             "Passive Wi-Fi + Bluetooth observer. It only listens; it never connects, jams or transmits to other devices.\n\n" +
@@ -1131,6 +1164,15 @@ class MainActivity : Activity() {
             lastListAt = now
             adapter.items = if (showTimeline) s.timeline else vis
             adapter.notifyDataSetChanged()
+            val empty = when {
+                showTimeline -> null
+                vis.isNotEmpty() -> null
+                !s.scanning -> "Nothing listed: tap START. Wi-Fi networks show within 8 s, Bluetooth devices at once; tap a row to track it."
+                s.devices.isNotEmpty() -> "Everything heard is outside this filter or the scan radius: tap ALL, or R: to widen the radius."
+                else -> "Listening… Wi-Fi networks show within 8 s, Bluetooth devices at once. Nothing heard yet is a real result: a quiet place."
+            }
+            setIfChanged(emptyLine, empty ?: "")
+            emptyLine.visibility = if (empty == null) View.GONE else View.VISIBLE
         }
     }
 
@@ -1215,7 +1257,7 @@ class MainActivity : Activity() {
                     tv.text = deviceLine(item)
                     tv.setTextColor(if (item.kind == Kind.MAP) Ui.VIOLET else Ui.levelColor(item.level))
                     tv.alpha = if (!item.inRadius || item.priority < 0) 0.45f else 1f
-                    tv.setBackgroundColor(if (item.key == selectedKey) Ui.SELECT_BG else Color.TRANSPARENT)
+                    tv.background = if (item.key == selectedKey) Neon.CutCorner(Neon.MAGENTA, Ui.SELECT_BG, dp(1).toFloat(), dp(5).toFloat()) else null
                 }
                 is DeviceStore.LogEntry -> {
                     tv.tag = null
@@ -1243,7 +1285,17 @@ class MainActivity : Activity() {
             }
         }
 
-        root.addView(text("AIRSCOPE // PASSIVE RF HUD", 17f, Ui.CYAN, bold = true))
+        val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val titleView = text("", 17f, Ui.CYAN, bold = true).apply { text = Neon.title(); letterSpacing = 0.06f }
+        Neon.glow(titleView, Ui.CYAN)
+        titleRow.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        titleRow.addView(TextView(this).apply {
+            text = "?"; textSize = 13f; typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD); gravity = Gravity.CENTER
+            setTextColor(Neon.MAGENTA); background = Neon.button(this@MainActivity, Neon.MAGENTA)
+            contentDescription = "What am I looking at?"
+            setOnClickListener { showGuide() }
+        }, LinearLayout.LayoutParams(dp(30), dp(30)))
+        root.addView(titleRow)
         // One plain sentence: what the radar thinks right now (StatusLine.kt); the figures follow underneath.
         voice = text(StatusLine.idle().text, 13f, Ui.CYAN).apply { setPadding(0, dp(2), 0, dp(2)) }
         root.addView(voice)
@@ -1282,10 +1334,11 @@ class MainActivity : Activity() {
         }
         val mapBox = FrameLayout(this)
         mapBox.addView(radar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        mapBox.addView(Neon.Scanlines(this), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val tools = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun mapBtn(t: String, onClick: () -> Unit) = TextView(this).apply {
             text = t; textSize = 16f; gravity = Gravity.CENTER; setTextColor(Ui.CYAN)
-            background = GradientDrawable().apply { setColor(Color.argb(200, 5, 9, 12)); setStroke(dp(1), Ui.CYAN); cornerRadius = dp(20).toFloat() }
+            background = Neon.panel(this@MainActivity)
             setOnClickListener { onClick() }
         }.also { tools.addView(it, LinearLayout.LayoutParams(dp(40), dp(40)).apply { bottomMargin = dp(8) }) }
         mapBtn("◎") { radar.follow = true; toast("Following your position") }
@@ -1338,6 +1391,8 @@ class MainActivity : Activity() {
                 true
             }
         }
+        emptyLine = text("", 12f, Ui.DIM).apply { setPadding(0, dp(6), 0, dp(6)); visibility = View.GONE }
+        root.addView(emptyLine)
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         return root
     }
@@ -1348,11 +1403,7 @@ class MainActivity : Activity() {
 
     private fun styleChip(v: TextView, on: Boolean) {
         v.setTextColor(if (on) Ui.BG else Ui.CYAN)
-        v.background = GradientDrawable().apply {
-            setStroke(dp(1), Ui.CYAN)
-            setColor(if (on) Ui.CYAN else Color.TRANSPARENT)
-            cornerRadius = dp(14).toFloat()
-        }
+        v.background = Neon.button(this, Ui.CYAN, filled = on)
     }
 
     private fun text(s: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
@@ -1368,11 +1419,8 @@ class MainActivity : Activity() {
         textSize = 11f
         typeface = Typeface.MONOSPACE
         isAllCaps = true
-        background = GradientDrawable().apply {
-            setStroke(dp(1), Ui.CYAN)
-            setColor(Color.TRANSPARENT)
-            cornerRadius = dp(2).toFloat()
-        }
+        letterSpacing = 0.05f
+        background = Neon.button(this@MainActivity, Ui.CYAN)
         minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0
         setPadding(dp(4), dp(8), dp(4), dp(8))
         setOnClickListener { onClick() }

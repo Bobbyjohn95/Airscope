@@ -229,6 +229,15 @@ screen_text > "$OUT/02e-after-intro.txt"
 if grep -q "AirScope loading screen" "$OUT/ui.xml" 2>/dev/null; then note "WARN: intro screen still up 4 s after launch (check 02d-intro.png / 02e)"; else note "  intro screen gone by itself ✓ (see 02d-intro.png for the art)"; fi
 if grep -q "CLOSE & INSTALL" "$OUT/ui.xml" 2>/dev/null; then note "WARN: the update notice is up with nothing pending"; fi
 
+# v3.7 friendlier: the empty list says what to do; the "?" opens the guide
+screen_text > "$OUT/02-main-idle.txt"
+if grep -q "Nothing listed: tap START" "$OUT/02-main-idle.txt" 2>/dev/null; then note "  empty-state line ✓"; else note "  empty-state line not in the dump (check 02-main-idle.png)"; fi
+if tap "?"; then sleep 1.5; shot 02f-guide; screen_text > "$OUT/02f-guide.txt"
+  if grep -q "THE SENTENCE AT THE TOP" "$OUT/02f-guide.txt" 2>/dev/null; then note "  guide dialog ✓"; else note "  guide dialog text not in the dump (check 02f-guide.png)"; fi
+  dismiss "Got it"
+fi
+ensure_app
+
 note "-- start scanning, walk a 30 m loop for 45 s"
 tap "START"
 walk 45
