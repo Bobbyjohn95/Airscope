@@ -534,7 +534,7 @@ class MainActivity : Activity() {
         val s = Engine.snapshot
         try {
             saveToDownloads("airscope_security_$stamp.txt", Exporter.securityReport(System.currentTimeMillis(), Engine.secLog.snapshot, s.devices, Engine.sessionStartedAt,
-                if (s.myLat != null && s.myLon != null) s.myLat to s.myLon else null), "text/plain")
+                if (s.hasFix && s.myLon != null) s.myLat!! to s.myLon else null), "text/plain")
             toast("Saved airscope_security_$stamp.txt to Downloads/AirScope")
         } catch (e: Exception) {
             toast("Export failed: ${e.message}")
@@ -572,7 +572,7 @@ class MainActivity : Activity() {
             "Phones, wearables, cars and anything with a random address are never part of this: it is about gear, not people.\n\n")
         if (list.isEmpty()) sb.append("No places yet.\n")
         for (p in list) {
-            val here = s.myLat != null && s.myLon != null && Geo.distanceM(s.myLat, s.myLon, p.lat, p.lon) <= Places.RADIUS_M
+            val here = s.hasFix && s.myLon != null && Geo.distanceM(s.myLat!!, s.myLon, p.lat, p.lon) <= Places.RADIUS_M
             sb.append("• ").append(p.name).append(if (here) "  (you're here)" else "").append('\n')
             sb.append("    ").append(if (p.learned) "learned" else "learning: day ${p.days} of ${Places.LEARN_DAYS}").append(" · ${p.known} devices known\n")
         }
@@ -1035,7 +1035,7 @@ class MainActivity : Activity() {
             s.myRough -> "no GPS fix · " + s.posStatus.ifEmpty { "rough position ±${fmtDistUnit(s.myAccM)}" }
             else -> "no GPS"
         })
-        if (s.gnss.isNotEmpty() && !s.myRough) sb.append(" · ").append(s.gnss)
+        if (s.gnss.isNotEmpty()) sb.append(" · ").append(s.gnss)
         if (s.scanning && !s.hasFix && !s.myRough && s.posStatus.isNotEmpty()) sb.append("\n").append(s.posStatus)
         val spd = kotlin.math.hypot(s.myVx, s.myVy)
         if (spd > 1.5) sb.append(" · ").append((spd * 2.23694).toInt()).append(" mph")

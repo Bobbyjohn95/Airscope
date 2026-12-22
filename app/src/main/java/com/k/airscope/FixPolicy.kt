@@ -27,19 +27,31 @@ object FixPolicy {
      * @param provider "gps", "network", "fused" (or anything else).
      * @param accM reported accuracy (m); null = none reported.
      * @param ageS how old the fix is (0 for a live update; a last-known position carries its age).
-     * @param sincePreciseS seconds since the last precise fix, or null if there was none.
+     * @param sinceGpsS seconds since the last GPS-class fix (GPS, or fused as sharp as GPS), or null if there was none.
      */
-    fun use(provider: String?, accM: Double?, ageS: Long, sincePreciseS: Long?): Use {
+    fun use(provider: String?, accM: Double?, ageS: Long, sinceGpsS: Long?): Use {
         if (accM == null || accM.isNaN() || accM <= 0.0) return Use.DROP
         if (ageS > LAST_KNOWN_MAX_S) return Use.DROP
         val gpsClass = provider == "gps" || (provider == "fused" && accM <= FUSED_PRECISE_M)
         if (accM <= PRECISE_MAX_M && ageS <= 120) {
             // A live coarse fix (network) only fills in once GPS has been quiet for 10 s (indoors); see GeoTracker.
-            return if (gpsClass || sincePreciseS == null || sincePreciseS >= 10) Use.PRECISE else Use.DROP
+            return if (gpsClass || sinceGpsS == null || sinceGpsS >= 10) Use.PRECISE else Use.DROP
         }
         if (accM > ROUGH_MAX_M) return Use.DROP
-        return if (sincePreciseS == null || sincePreciseS > PRECISE_HOLD_S) Use.ROUGH else Use.DROP
+        return if (sinceGpsS == null || sinceGpsS > PRECISE_HOLD_S) Use.ROUGH else Use.DROP
     }
+
+    /** Walking pace: how far a phone may have moved since a position was taken, for the honest circle around an old one. */
+    const val DRIFT_M_PER_S = 3.0
+
+    /**
+     * The accuracy to claim for a position [ageS] old: a 25-min-old ±10 m fix is not ±10 m any more. Grows at walking
+     * pace, never below the reported accuracy, capped at [ROUGH_MAX_M].
+     */
+    fun agedAccuracy(accM: Double, ageS: Long): Double = maxOf(accM, ageS.coerceAtLeast(0L) * DRIFT_M_PER_S).coerceAtMost(ROUGH_MAX_M)
+
+    /** A rough position older than this is no position at all. */
+    fun roughExpired(ageS: Long): Boolean = ageS > LAST_KNOWN_MAX_S
 
     /** "rough position ±800 m (network)" / "last known position, 12 min ago (±1.2 km)". */
     fun roughStatus(accM: Double, source: String?, ageS: Long): String {
@@ -66,7 +78,7 @@ object FixPolicy {
             waitingS < 20 -> null
             satsSeen != null && satsSeen > 0 && (satsUsed ?: 0) >= 4 -> "a fix is close"
             networkLocation -> "GPS needs open sky; network location will fill in indoors"
-            else -> "GPS needs open sky (this phone has no network location, so nothing arrives indoors)"
+            else -> "GPS needs open sky (network location is off on this phone, so nothing arrives indoors)"
         }
         return listOfNotNull("waiting for GPS", sats, hint).joinToString(" · ")
     }

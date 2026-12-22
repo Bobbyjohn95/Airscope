@@ -394,8 +394,8 @@ object Engine {
 
     /** Null on success, else why not (no fix / fix too rough to mark a 150 m place). */
     fun addPlace(name: String): String? {
-        val la = geo.lat; val lo = geo.lon
-        if (la == null || lo == null) return "No GPS fix yet: try again in a moment"
+        val la = geo.placeLat; val lo = geo.placeLon
+        if (la == null || lo == null) return if (geo.rough) "Only a rough position right now: a place needs a real GPS fix" else "No GPS fix yet: try again in a moment"
         if (geo.accuracy > 50) return "GPS fix is ±${geo.accuracy.toInt()} m right now: step outside or wait for a sharper fix"
         post { places.add(name, la, lo); saveHistory(); publishPlaces(); publish() }
         return null
@@ -441,7 +441,7 @@ object Engine {
             for (d in places.learn(here, store.active(now), now)) store.log("PLACE", "${d.displayName()} [${d.id}]: ${d.placeNote}", now)
             if (here != null && lastTickAt > 0) tripPlaceMs[here.name] = (tripPlaceMs[here.name] ?: 0L) + (now - lastTickAt).coerceIn(0L, 5_000L)
             lastTickAt = now
-            geo.lat?.let { la -> geo.lon?.let { lo -> if (geo.fixNanos != odoNanos) { odoNanos = geo.fixNanos; odometer.add(la, lo, geo.accuracy) } } }
+            geo.placeLat?.let { la -> geo.placeLon?.let { lo -> if (geo.fixNanos != odoNanos) { odoNanos = geo.fixNanos; odometer.add(la, lo, geo.accuracy) } } }
             tripMovedM = odometer.distanceOrNull
             if (now - lastSpamCheck > 3_000) { lastSpamCheck = now; bleSpam.check(now) { store.devices[it] }?.let { securityEvent("BLE-SPAM", it, now) } }
             if (store.choicesChanged) { store.choicesChanged = false; Prefs.savePriorities(app, store.priorities); Prefs.saveTrusted(app, store.trustedKeys) }

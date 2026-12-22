@@ -1483,11 +1483,14 @@ fun main() {
         check("fix policy: a last known fix under 2 min old is a real fix", FixPolicy.use("gps", 10.0, 119, null) == P)
         check("fix policy: no accuracy, nonsense accuracy or worse than 5 km is nothing",
             FixPolicy.use("gps", null, 0, null) == D && FixPolicy.use("gps", 0.0, 0, null) == D && FixPolicy.use("gps", Double.NaN, 0, null) == D && FixPolicy.use("network", 5001.0, 0, null) == D)
+        check("fix policy: an old position's circle grows at walking pace and never shrinks below what was reported",
+            FixPolicy.agedAccuracy(10.0, 0) == 10.0 && FixPolicy.agedAccuracy(10.0, 600) == 1800.0 && FixPolicy.agedAccuracy(2000.0, 60) == 2000.0 && FixPolicy.agedAccuracy(10.0, 3600) == 5000.0)
+        check("fix policy: a rough position expires after 30 min", !FixPolicy.roughExpired(30 * 60) && FixPolicy.roughExpired(30 * 60 + 1))
         check("fix policy: rough wording", FixPolicy.roughStatus(800.0, "network", 0) == "rough position ±800 m (network)" &&
             FixPolicy.roughStatus(1200.0, "gps", 720) == "last known position, 12 min ago (±1.2 km)", FixPolicy.roughStatus(1200.0, "gps", 720))
         check("fix policy: Location off is said first", FixPolicy.waitingStatus(false, true, 5, 12, 60) == "no position: Location is turned off in Settings")
         check("fix policy: first seconds just wait", FixPolicy.waitingStatus(true, false, null, null, 3) == "waiting for GPS")
-        check("fix policy: after 20 s without a satellite report it says so", FixPolicy.waitingStatus(true, false, null, null, 25) == "waiting for GPS · no satellites reported yet · GPS needs open sky (this phone has no network location, so nothing arrives indoors)")
+        check("fix policy: after 20 s without a satellite report it says so", FixPolicy.waitingStatus(true, false, null, null, 25) == "waiting for GPS · no satellites reported yet · GPS needs open sky (network location is off on this phone, so nothing arrives indoors)")
         check("fix policy: satellites counted, network location named when it exists",
             FixPolicy.waitingStatus(true, true, 2, 9, 40) == "waiting for GPS · 2/9 satellites · GPS needs open sky; network location will fill in indoors")
         check("fix policy: 4+ satellites in use means a fix is close", FixPolicy.waitingStatus(true, false, 5, 11, 40) == "waiting for GPS · 5/11 satellites · a fix is close")

@@ -54,7 +54,10 @@ class GeoTracker {
     var lastRawAt: Long = 0L
         private set
     private var startedAt = 0L
-    private var lastPreciseNanos = 0L
+    /** The rough position's own time, reported accuracy and provider (for ageing and expiry on each tick). */
+    private var roughNanos = 0L
+    private var roughAcc0 = 0.0
+    private var roughSource: String? = null
     private var satsUsed: Int? = null
     private var satsSeen: Int? = null
     val speed: Double get() = kotlin.math.hypot(vx, vy)
@@ -164,7 +167,7 @@ class GeoTracker {
                 val coarse = LocationRequest.Builder(2_000L).setQuality(LocationRequest.QUALITY_BALANCED_POWER_ACCURACY).build()
                 if (LocationManager.NETWORK_PROVIDER in m.allProviders) m.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, coarse, ex, listener)
                 // The platform's fused provider (no Play Services needed): whatever is best right now, also indoors.
-                if (LocationManager.FUSED_PROVIDER in m.allProviders) m.requestLocationUpdates(LocationManager.FUSED_PROVIDER, coarse, ex, listener)
+                if ("fused" in m.allProviders) m.requestLocationUpdates("fused", coarse, ex, listener)
                 // Full tracking: keeps the GNSS chip from duty-cycling (Developer option "Force full GNSS measurements")
                 measurements?.let {
                     try { m.registerGnssMeasurementsCallback(GnssMeasurementRequest.Builder().setFullTracking(true).build(), ex, it) } catch (_: Exception) { }
@@ -183,7 +186,7 @@ class GeoTracker {
             if (p !in m.allProviders) continue
             try { m.getLastKnownLocation(p)?.let { known += it } } catch (_: Exception) { }
         }
-        known.sortedBy { SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos }.forEach { onFix(it) }
+        known.sortedBy { it.elapsedRealtimeNanos }.forEach { onFix(it) } // oldest first: the newest position wins
         if (lat == null) refreshWaiting()
     }
 
@@ -196,11 +199,28 @@ class GeoTracker {
         if (status.isEmpty()) status = "waiting for a position"
     }
 
-    /** Engine tick: keep the waiting text current (satellite reports only come while the chip is searching). */
-    fun tick() { if (lm != null && lat == null) refreshWaiting() }
+    /**
+     * Engine tick: keep the waiting text current (satellite reports only come while the chip is searching), age a
+     * rough position (its circle grows, its text says how old it is) and drop it once it is too old to mean anything.
+     */
+    fun tick() {
+        if (lm == null) return
+        if (rough) {
+            val ageS = ((SystemClock.elapsedRealtimeNanos() - roughNanos) / 1_000_000_000L).coerceAtLeast(0L)
+            if (FixPolicy.roughExpired(ageS)) clearRough()
+            else { accuracy = FixPolicy.agedAccuracy(roughAcc0, ageS); posStatus = FixPolicy.roughStatus(accuracy, roughSource, ageS) }
+        }
+        if (lat == null) refreshWaiting()
+    }
+
+    private fun clearRough() {
+        if (!rough) return
+        lat = null; lon = null; accuracy = 0.0; rough = false; roughNanos = 0L; roughSource = null; posStatus = ""
+    }
 
     fun stop() {
         val m = lm ?: return
+        clearRough() // a rough position must not be shown as current on the next START, hours later
         posStatus = ""
         try { m.removeUpdates(listener) } catch (_: Exception) { }
         try { m.unregisterGnssStatusCallback(gnssStatus) } catch (_: Exception) { }
@@ -212,14 +232,19 @@ class GeoTracker {
         val tN = l.elapsedRealtimeNanos
         val nowN = SystemClock.elapsedRealtimeNanos()
         val ageS = ((nowN - tN) / 1_000_000_000L).coerceAtLeast(0L)
-        val sincePrecise = if (lastPreciseNanos == 0L) null else ((nowN - lastPreciseNanos) / 1_000_000_000L).coerceAtLeast(0L)
+        val sinceGps = if (lastGpsNanos == 0L) null else ((nowN - lastGpsNanos) / 1_000_000_000L).coerceAtLeast(0L)
         val acc = if (l.hasAccuracy()) l.accuracy.toDouble() else null
-        when (FixPolicy.use(l.provider, acc, ageS, sincePrecise)) {
+        when (FixPolicy.use(l.provider, acc, ageS, sinceGps)) {
             FixPolicy.Use.DROP -> return
             FixPolicy.Use.ROUGH -> {
-                lat = l.latitude; lon = l.longitude; accuracy = acc!!; rough = true
+                // Never older than the position already shown (a newer precise fix, or a newer rough one).
+                if (tN <= filter.lastNanos || tN <= roughNanos) return
+                lat = l.latitude; lon = l.longitude; rough = true
+                roughNanos = tN; roughAcc0 = acc!!; roughSource = l.provider
+                accuracy = FixPolicy.agedAccuracy(acc, ageS)
+                vx = 0.0; vy = 0.0 // no speed or course can be claimed from a rough position
                 lastRawAt = System.currentTimeMillis()
-                posStatus = FixPolicy.roughStatus(acc, l.provider, ageS)
+                posStatus = FixPolicy.roughStatus(accuracy, l.provider, ageS)
                 warn = null
                 updateMap()
                 if (alprEnabled) maybeFetchAlprs()
@@ -227,12 +252,11 @@ class GeoTracker {
             }
             FixPolicy.Use.PRECISE -> {}
         }
-        val isGps = l.provider == LocationManager.GPS_PROVIDER || (l.provider == LocationManager.FUSED_PROVIDER && acc!! <= FixPolicy.FUSED_PRECISE_M)
+        val isGps = l.provider == LocationManager.GPS_PROVIDER || (l.provider == "fused" && acc!! <= FixPolicy.FUSED_PRECISE_M)
         if (isGps) lastGpsNanos = tN
         // Coarse network fixes only fill in when GPS has gone quiet (indoors).
         else if (tN - lastGpsNanos < 10_000_000_000L) return
         if (tN <= filter.lastNanos) return
-        lastPreciseNanos = tN
         filter.update(
             PositionFilter.Fix(
                 l.latitude, l.longitude, l.accuracy.toDouble(),
@@ -244,7 +268,7 @@ class GeoTracker {
             ),
         )
         val p = filter.current() ?: return
-        lat = p.lat; lon = p.lon; accuracy = p.accM; vx = p.vx; vy = p.vy; fixNanos = filter.lastNanos; rough = false
+        lat = p.lat; lon = p.lon; accuracy = p.accM; vx = p.vx; vy = p.vy; fixNanos = filter.lastNanos; rough = false; roughNanos = 0L
         lastRawAt = System.currentTimeMillis()
         posStatus = ""
         warn = null

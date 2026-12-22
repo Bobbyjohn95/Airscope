@@ -267,7 +267,7 @@ for f in "$OUT"/0[2-3]-*.txt; do
   if [ -n "$v" ]; then POS="$v ($(basename "$f" .txt))"; break; fi
 done
 if [ -n "$POS" ]; then note "  position status ✓ $POS"; else note "  position status not in any early UI dump (dumps are flaky; check 02/03 screenshots for the GPS text)"; fi
-if grep -qE "no GPS( |\")" "$OUT"/0[2-3]-*.txt 2>/dev/null && ! grep -qE "no GPS fix" "$OUT"/0[2-3]-*.txt 2>/dev/null; then
+if grep -qE "no GPS( |\")" "$OUT"/03-*.txt 2>/dev/null && ! grep -qE "no GPS fix" "$OUT"/03-*.txt 2>/dev/null; then
   note "  WARN: a bare 'no GPS' without the waiting text was shown"
 fi
 
