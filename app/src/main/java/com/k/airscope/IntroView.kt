@@ -67,8 +67,10 @@ class IntroView(ctx: Context, private val onDone: () -> Unit) : View(ctx) {
 
         // Poster: the figure fills the height, right of centre; the title sits over its left edge.
         art?.let {
-            // Drawn at most 1600 px tall (the vector caches a bitmap of its bounds) and scaled up to the screen.
-            val ah = minOf(h, 1600f); val aw = ah * 600f / 800f; val sc = h / ah
+            // Ends above the tip plate (the figure's phone must not sit behind the text). Drawn at most 1600 px tall
+            // (the vector caches a bitmap of its bounds) and scaled to the screen.
+            val target = h - 130 * dp
+            val ah = minOf(target, 1600f); val aw = ah * 600f / 800f; val sc = target / ah
             val left = (w / sc - aw) * 0.72f
             it.setBounds(left.toInt(), 0, (left + aw).toInt(), ah.toInt())
             c.save(); c.scale(sc, sc); it.draw(c); c.restore()
