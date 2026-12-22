@@ -58,7 +58,7 @@ object StatusLine {
     fun fromSnapshot(s: Snapshot, place: String?, movedM: Double?, settingKnown: Boolean): Line = build(Facts(s.scanning, s.devices.map {
         Item(it.kind, it.category, it.level, it.secTags, it.followM, it.dist, it.trusted || it.priority < 0, it.inRadius,
             it.kind == Kind.WIFI && it.flags.any { f -> f.startsWith("Hotspot moving with you") }, it.bleTracker,
-            it.kind == Kind.MAP && it.mapType != "gunshot_detector")
+            it.kind == Kind.MAP && (it.mapType == "ALPR" || it.mapType == "speed_camera"))
     }, s.env, s.hasFix, place, movedM, settingKnown))
 
     fun build(f: Facts): Line {

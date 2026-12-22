@@ -4,6 +4,20 @@ A personal signal-observation app for the Pixel 8 Pro (Android 10+, GrapheneOS-f
 It **only listens**. It reads Wi-Fi beacons and Bluetooth LE advertisements that devices already
 broadcast. It never connects to, jams, deauths or transmits to anything.
 
+## What's new in v3.6: all of Georgia, and more than ALPRs
+- **Every mapped surveillance device in Georgia is now on the phone.** Until now the app fetched the ALPR cameras and
+  gunshot detectors within 8 km of where you were, and nothing else. Now it also downloads, once a week over Wi-Fi
+  (or when you ask: MORE → "Georgia cameras & police"), everything OpenStreetMap volunteers have mapped inside
+  Georgia's bounding box: ALPR cameras, gunshot detectors, speed cameras, traffic cameras, CCTV, guard posts and
+  police stations. It is kept as one small file, so the map and the alerts work across the whole state, offline too.
+  The live 8 km download stays, and for the same node its fresher copy wins.
+- **Alerts stay about the things worth an alert:** ALPR cameras, gunshot detectors and speed cameras. CCTV, traffic
+  cameras, guard posts and police stations are shown on the map (dim marker) and in the list as information, never as a
+  threat level, and only the nearest 40 within 1 km, so a downtown of cameras cannot bury the list. The status sentence
+  counts ALPR and speed cameras only. The stats line shows "GA 1,234" when the statewide set is loaded.
+- **Honest limit, said in the dialog:** a street with no marker is a street nobody has mapped yet, not a street with
+  no camera. The data is OpenStreetMap's, credited as before; same servers as the live download (no new host).
+
 ## What's new in v3.4: no more sitting at "waiting for GPS"
 - **The app shows roughly where you are as soon as it can.** Before, any position worse than ±150 m was thrown away,
   so a first GPS fix (often ±200 m to ±2 km), GrapheneOS's network location and a position from half an hour ago all

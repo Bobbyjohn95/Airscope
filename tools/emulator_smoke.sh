@@ -445,6 +445,18 @@ if tap "MORE ▾"; then
     dismiss
   fi
 fi
+# v3.6 Georgia data: the dialog from MORE, and whether the auto-download ran (emulator Wi-Fi is unmetered)
+note "-- Georgia cameras & police (MORE): statewide data (v3.6)"
+ensure_app
+if tap "MORE ▾"; then
+  if tap "Georgia cameras" contains; then
+    sleep 2; shot 11k-georgia; screen_text > "$OUT/11k-georgia.txt"
+    GA=$(grep -oE "([0-9,]+ mapped in Georgia[^\"<]{0,160}|No Georgia data[^\"<]{0,80}|Downloading Georgia data[^\"<]{0,80})" "$OUT/11k-georgia.txt" | head -1)
+    if [ -n "$GA" ]; then note "  Georgia data: $GA"; else note "  (Georgia dialog text not in the dump: check 11k-georgia.png)"; fi
+    dismiss "Close"
+  else note "  (Georgia menu item not found: dumps are flaky)"; dismiss; fi
+fi
+
 # v3.3 modes: a marked place was just added here, so after the 20 s settle the stats line should say Home mode.
 sleep 22; screen_text > "$OUT/11j-home-mode.txt"
 if grep -q "Home mode" "$OUT/11j-home-mode.txt"; then note "  modes: Home mode at the marked place ✓"

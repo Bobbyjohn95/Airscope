@@ -1551,6 +1551,53 @@ fun main() {
         check("hud json: rough flag and position status travel to the HUD", js.contains("\"rough\":true") && js.contains("\"posStatus\":\"rough position ±800 m (network)\""), js.take(400))
     }
 
+    run {
+        val cells = Statewide.cells()
+        check("statewide: 9 cells tile the Georgia box exactly", cells.size == 9 && cells.first()[0] == Statewide.GA_BBOX[0] && cells.first()[1] == Statewide.GA_BBOX[1] &&
+            kotlin.math.abs(cells.last()[2] - Statewide.GA_BBOX[2]) < 1e-9 && kotlin.math.abs(cells.last()[3] - Statewide.GA_BBOX[3]) < 1e-9 &&
+            cells.all { it[2] > it[0] && it[3] > it[1] })
+        val q = Statewide.query(cells[0])
+        check("statewide: query asks for surveillance, speed cameras and police stations in the cell's bbox", q.contains("[bbox:30.3500,-85.6100,31.9033,-84.0200]") &&
+            q.contains("man_made\"=\"surveillance") && q.contains("highway\"=\"speed_camera") && q.contains("amenity\"=\"police") && q.endsWith("out body qt;"), q)
+        val json = """{"elements":[
+          {"type":"node","id":1,"lat":33.9,"lon":-84.7,"tags":{"man_made":"surveillance","surveillance:type":"ALPR","manufacturer":"Flock Safety","direction":"90"}},
+          {"type":"node","id":2,"lat":33.91,"lon":-84.7,"tags":{"man_made":"surveillance","surveillance:type":"camera","operator":"GDOT","surveillance:zone":"traffic"}},
+          {"type":"node","id":3,"lat":33.92,"lon":-84.7,"tags":{"man_made":"surveillance","camera:type":"dome","name":"Lobby\tcam"}},
+          {"type":"node","id":4,"lat":33.93,"lon":-84.7,"tags":{"highway":"speed_camera"}},
+          {"type":"node","id":5,"lat":33.94,"lon":-84.7,"tags":{"amenity":"police","name":"Dallas Police Department"}},
+          {"type":"node","id":6,"lat":33.95,"lon":-84.7,"tags":{"man_made":"surveillance","surveillance:type":"gunshot_detector"}},
+          {"type":"node","id":7,"lat":33.96,"lon":-84.7,"tags":{"amenity":"cafe"}},
+          {"type":"node","id":8,"lat":95.0,"lon":-84.7,"tags":{"man_made":"surveillance"}},
+          {"type":"node","id":9,"tags":{"man_made":"surveillance"}}
+        ]}"""
+        val list = Statewide.parse(json)
+        check("statewide: parse keeps the six surveillance kinds, drops a cafe, a bad latitude and a node without one", list.map { it.id } == listOf(1L, 2L, 3L, 4L, 5L, 6L), list.map { it.id })
+        check("statewide: types", list.map { it.type } == listOf("ALPR", "traffic", "camera", "speed_camera", "police_station", "gunshot_detector"), list.map { it.type })
+        check("statewide: only ALPR, gunshot and speed cameras alert; only ALPR and speed cameras count as cameras",
+            list.filter { it.alerts }.map { it.type } == listOf("ALPR", "speed_camera", "gunshot_detector") && list.filter { it.countsAsCamera }.map { it.type } == listOf("ALPR", "speed_camera"))
+        check("statewide: titles", list.map { it.title() } == listOf("Flock Safety ALPR (mapped)", "Traffic camera (mapped)", "Camera (CCTV) (mapped)", "Speed camera (mapped)", "Dallas Police Department (mapped)", "gunshot detector (mapped)"), list.map { it.title() })
+        check("statewide: a tab in a name cannot break the file", list[2].name == "Lobbycam", list[2].name)
+        val text = Statewide.serialize(list, 1_700_000_000_000L)
+        val back = Statewide.deserialize(text)
+        check("statewide: file round trip", back != null && back.fetchedAt == 1_700_000_000_000L && back.list == list, back?.list?.firstOrNull()?.toString())
+        check("statewide: a foreign file is rejected", Statewide.deserialize("hello\n1\t2") == null && Statewide.deserialize("") == null)
+        val idx = Statewide.Index(list)
+        check("statewide: index finds what is within 1.2 km of a point and nothing farther", idx.near(33.9, -84.7, 1200.0).map { it.id }.sorted() == listOf(1L, 2L) &&
+            idx.near(33.9, -84.7, 10.0).map { it.id } == listOf(1L) && idx.near(0.0, 0.0, 1000.0).isEmpty(), idx.near(33.9, -84.7, 1200.0).map { it.id })
+        check("statewide: empty index is fine", Statewide.Index(emptyList()).near(33.9, -84.7, 5000.0).isEmpty())
+        val local = listOf(Alpr(1L, 33.9001, -84.7001, "ALPR", "Flock Safety", null, "95"))
+        val merged = Statewide.merge(local, list)
+        check("statewide: the live 8 km copy of a node wins over the statewide one", merged.size == 6 && merged.first { it.id == 1L }.direction == "95")
+        val sum = Statewide.summary(list, 1_000L, 1_000L + 3 * 24 * 3_600_000L)
+        check("statewide: summary counts by kind and says how old", sum.startsWith("6 mapped in Georgia: ") && sum.contains("1 ALPR camera") && sum.contains("1 police station") && sum.endsWith("(OpenStreetMap, 3 days old)"), sum)
+        check("statewide: stale after a week or when never fetched", Statewide.stale(0L, 1L) && Statewide.stale(-1L, 1L) && !Statewide.stale(1L, 1L + 6 * 24 * 3_600_000L) && Statewide.stale(1L, 1L + 8 * 24 * 3_600_000L))
+        val cctvRow = Snapshot.alprView(AlprHit(list[2], 120.0, 90.0), 0L)
+        val alprRow = Snapshot.alprView(AlprHit(list[0], 120.0, 90.0), 0L)
+        check("statewide: a CCTV row is LOW / informational, an ALPR row keeps HIGH within 300 m",
+            cctvRow.level == Level.LOW && cctvRow.score == 10 && cctvRow.category == Category.CAMERA_IOT && alprRow.level == Level.HIGH && alprRow.category == Category.POLICE)
+        check("status: a CCTV within 500 m is not 'a camera' for the status line", !StatusLine.fromSnapshot(Snapshot(0, true, null, listOf(cctvRow, cctvRow), emptyList(), Env.OPEN, "", "", 0, 33.9, -84.7, 5.0, null, 0), null, 5000.0, true).text.contains("camera"))
+    }
+
     println(if (failures == 0) "ALL LOGIC TESTS PASSED" else "$failures FAILURE(S)")
     if (failures > 0) throw AssertionError("$failures test failure(s)")
 }

@@ -28,7 +28,7 @@ K's asks of 2026-12-22 (in chat, all approved; build in this order, one release 
   traffic, speed, Flock/Axon where tagged), kept on the phone for offline use, instead of only ALPR + gunshot within
   8 km of the fix. Same Overpass source (no new host), one statewide query per type, cached; the 8 km query stays as the
   live refresh. Map and alerts tell the types apart (a CCTV is not an ALPR). Size: ~300 lines + tests.
-- **Status:** approved 2026-12-22, not started.
+- **Status:** in progress 2026-12-22 (branch `statewide-georgia`).
 
 ### C. Cyberpunk look + friendlier, more helpful UI
 - **What:** full restyle (K: "cybernetic and cyber punk like"): neon palette (magenta / cyan / acid green), scanline

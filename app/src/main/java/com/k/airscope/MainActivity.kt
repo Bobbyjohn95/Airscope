@@ -479,6 +479,7 @@ class MainActivity : Activity() {
         pm.menu.add(0, 18, 0, "Alert sounds & vibration…")
         pm.menu.add(0, 8, 0, "Diagnostics")
         pm.menu.add(0, 9, 0, "Offline map for this area…")
+        pm.menu.add(0, 19, 0, "Georgia cameras & police (" + (if (Engine.geo.statewideFetching) "downloading…" else if (Engine.geo.statewide.isEmpty()) "none yet" else String.format(Locale.US, "%,d", Engine.geo.statewide.size)) + ")…")
         pm.menu.add(0, 6, 0, "About & limits")
         pm.menu.add(0, 10, 0, "Exit (stop everything)")
         pm.setOnMenuItemClickListener {
@@ -498,6 +499,7 @@ class MainActivity : Activity() {
                 13 -> showLan()
                 14 -> showSecurityLog()
                 15 -> showPlaces()
+                19 -> showStatewide()
                 17 -> cycleScanMode()
                 18 -> runCatching { startActivity(Notifier.alertSettingsIntent(this)) }
                     .onFailure { toast("Open the phone's Settings → Apps → AirScope → Notifications to set a sound per alert kind") }
@@ -807,6 +809,28 @@ class MainActivity : Activity() {
     }
 
     /** Save the map around you to the phone so it works with no signal. */
+    /** Georgia data (K, 2026-12-22): what is on the phone, and a button to fetch or refresh it. */
+    private fun showStatewide() {
+        val geo = Engine.geo
+        val sb = StringBuilder()
+        sb.append(geo.statewideSummary()).append("\n\n")
+        sb.append("Every surveillance device, speed camera and police station that OpenStreetMap volunteers have mapped inside ")
+        sb.append("Georgia (plus a sliver of the neighbouring states), kept on the phone so the map and the alerts work across the ")
+        sb.append("whole state, not only within 8 km of where you are.\n\n")
+        sb.append("Alerts: ALPR cameras, gunshot detectors and speed cameras. Shown but silent: CCTV, traffic cameras, guard posts, ")
+        sb.append("police stations.\n\n")
+        sb.append("Honest limit: a street with no marker is not a street with no camera; it is a street nobody has mapped yet. ")
+        sb.append("The data refreshes by itself once a week over Wi-Fi (9 small downloads, a few MB in all).")
+        val running = geo.statewideFetching
+        AlertDialog.Builder(this).setTitle("Georgia cameras & police")
+            .setMessage(sb.toString())
+            .setPositiveButton(if (running) "DOWNLOADING…" else if (geo.statewide.isEmpty()) "DOWNLOAD NOW" else "REFRESH NOW") { _, _ ->
+                if (!running) { geo.fetchStatewide("asked from MORE"); toast("Downloading Georgia data: MORE shows the progress") }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
     private fun showOfflineMap() {
         val s = Engine.snapshot
         val la = s.myLat; val lo = s.myLon
@@ -1041,7 +1065,10 @@ class MainActivity : Activity() {
         if (spd > 1.5) sb.append(" · ").append((spd * 2.23694).toInt()).append(" mph")
         val located = vis.count { it.located && it.kind != Kind.MAP }
         if (vis.isNotEmpty()) sb.append(" · located $located/${vis.count { it.kind != Kind.MAP }}")
-        if (Engine.alprOn && (mode == Mode.POLICE || mode == Mode.ALL) && s.alprStatus.isNotEmpty()) sb.append(" · ALPR map: ").append(s.alprStatus)
+        if (Engine.alprOn && (mode == Mode.POLICE || mode == Mode.ALL) && s.alprStatus.isNotEmpty()) {
+            sb.append(" · ALPR map: ").append(s.alprStatus)
+            if (Engine.geo.statewide.isNotEmpty()) sb.append(" · GA ").append(String.format(Locale.US, "%,d", Engine.geo.statewide.size))
+        }
         if (Engine.hudOn && s.scanning) {
             val now = System.currentTimeMillis()
             if (now - hudUrlAt > 10_000) { hudUrlAt = now; hudUrl = ScanService.hudUrls().firstOrNull() }
