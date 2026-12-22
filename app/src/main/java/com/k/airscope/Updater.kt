@@ -65,6 +65,20 @@ object Updater {
 
     /** True while the AirScope screen is in front of you: updates wait so the app never closes on you. */
     @Volatile var uiVisible = false
+    /** Called (any thread) when a verified update is ready to install; MainActivity shows the restart notice. */
+    @Volatile var onReady: ((Int) -> Unit)? = null
+
+    /** The downloaded, verified build waiting to install (0 = none): newer than what runs, file still here. */
+    fun pendingBuild(ctx: Context): Int {
+        val b = Prefs.getLong(ctx, PREF_PENDING_BUILD).toInt()
+        if (b <= 0 || b <= installedBuild(ctx)) return 0
+        return if (File(updatesDir(ctx), "AirScope-$b.apk").exists()) b else 0
+    }
+
+    /** The one-line notice shown in the app and the notification while an update waits. */
+    fun readyText(build: Int, scanning: Boolean): String =
+        "AirScope build $build is downloaded and checked. Close AirScope and open it again to install it" +
+            (if (scanning) " (the scan stops first; the trip report is kept)." else ".")
 
     fun checkAsync(ctx: Context, manual: Boolean, done: ((String) -> Unit)? = null) {
         val app = ctx.applicationContext
@@ -130,23 +144,46 @@ object Updater {
             return "Build ${rel.build} downloaded: allow \"Install unknown apps\" for AirScope"
         }
         Prefs.putLong(ctx, PREF_PENDING_BUILD, rel.build.toLong())
-        if (!manual && Engine.running) {
-            // Don't interrupt an active scan (installing restarts the app): it installs when you stop, or tap now.
+        if (!manual && (Engine.running || uiVisible)) {
+            // K's rule (2026-12-22): a ready update is announced at once, and the app asks to be closed and reopened.
+            // Installing kills the process, so it never happens under a running scan or an open screen by itself:
+            // the notification's tap installs now; the in-app notice (onReady) stops the scan and installs.
             val pi = PendingIntent.getBroadcast(
                 ctx, 78,
                 Intent(ctx, UpdateReceiver::class.java).setAction(UpdateReceiver.ACTION_INSTALL)
                     .putExtra("path", file.absolutePath).putExtra("build", rel.build),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            Notifier.update(
-                ctx, "AirScope build ${rel.build} is ready",
-                "It installs by itself when you stop scanning. Tap to install now (you'll need to reopen AirScope).", pi,
-            )
-            return "Build ${rel.build} ready: installs when you stop scanning"
+            Notifier.update(ctx, "New AirScope update: restart to install", readyText(rel.build, Engine.running) + " Tap here to install now.", pi)
+            onReady?.invoke(rel.build)
+            return "Build ${rel.build} ready: close and reopen AirScope to install it"
         }
-        if (!manual && uiVisible) return "Build ${rel.build} ready: installs as soon as you leave AirScope"
         install(ctx, file, rel.build)
         return "Installing build ${rel.build}…"
+    }
+
+    /**
+     * The in-app "close & install" button: installs the pending build right now (the scan has been stopped by the
+     * caller). Blocking; returns null on success, else what went wrong.
+     */
+    fun installPendingNow(ctx: Context): String? {
+        val app = ctx.applicationContext
+        if (!busy.compareAndSet(false, true)) return "An update check is still running; try again in a moment"
+        try {
+            val build = pendingBuild(app)
+            if (build <= 0) return "No update is waiting"
+            if (!app.packageManager.canRequestPackageInstalls()) return "Allow \"Install unknown apps\" for AirScope first"
+            val file = File(updatesDir(app), "AirScope-$build.apk")
+            verify(app, file, build)?.let { return it }
+            Prefs.putString(app, PREF_RESULT, "Installing build $build…")
+            install(app, file, build)
+            return null
+        } catch (e: Exception) {
+            Prefs.putString(app, PREF_RESULT, "Update install failed: ${e.message}")
+            return e.message ?: "unknown error"
+        } finally {
+            busy.set(false)
+        }
     }
 
     /**

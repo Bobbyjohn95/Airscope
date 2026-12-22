@@ -144,6 +144,7 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         mode = runCatching { Mode.valueOf(Prefs.getString(this, "mode", Mode.ALL.name)) }.getOrDefault(Mode.ALL)
         setContentView(buildUi())
+        if (savedInstanceState == null) showIntro()
         radar.viewMode = runCatching { MapView3D.ViewMode.valueOf(Prefs.getString(this, "view_mode", "CITY")) }.getOrDefault(MapView3D.ViewMode.CITY)
         radar.onViewChanged = { Prefs.putString(this, "view_mode", radar.viewMode.name) }
         radar.predictedRoute = { Engine.geo.predicted }
@@ -164,6 +165,13 @@ class MainActivity : Activity() {
             Prefs.putBool(this, "setup_seen", true)
             ui.post { showSetup(firstRun = true) }
         }
+    }
+
+    /** The loading screen (K, 2026-12-22): an overlay for ~2 s or until tapped; the app works underneath. */
+    private fun showIntro() {
+        lateinit var intro: IntroView
+        intro = IntroView(this) { ui.post { (intro.parent as? ViewGroup)?.removeView(intro) } }
+        addContentView(intro, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -204,6 +212,39 @@ class MainActivity : Activity() {
         super.onResume()
         ui.post(ticker)
         headingTracker.start()
+        Updater.onReady = { b -> runOnUiThread { showUpdateReady(b) } }
+        Updater.pendingBuild(this).takeIf { it > 0 }?.let { showUpdateReady(it) }
+    }
+
+    /** A verified update waits: the app asks to be closed and reopened (K's rule), and does it on the button. */
+    private var updateDialogBuild = 0
+    private fun showUpdateReady(build: Int) {
+        if (isFinishing || isDestroyed || build <= 0 || updateDialogBuild == build) return
+        updateDialogBuild = build
+        val scanning = Engine.running
+        AlertDialog.Builder(this)
+            .setTitle("New update: restart AirScope")
+            .setMessage(Updater.readyText(build, scanning) + "\n\nAirScope closes when you tap the button; open it again afterwards" +
+                (if (scanning) " and scanning picks up by itself." else "."))
+            .setCancelable(false)
+            .setPositiveButton("CLOSE & INSTALL") { _, _ -> closeAndInstall(build, scanning) }
+            .show()
+    }
+
+    private fun closeAndInstall(build: Int, scanning: Boolean) {
+        if (scanning) ScanService.stop(this)
+        toast("Installing build $build: AirScope will close")
+        Thread {
+            if (scanning) { var n = 0; while (Engine.running && n++ < 40) Thread.sleep(100) }
+            Thread.sleep(500)
+            // The stop cleared "was_running"; set it again so the updated app resumes the scan when reopened.
+            if (scanning) Prefs.putBool(this, "was_running", true)
+            val problem = Updater.installPendingNow(this)
+            runOnUiThread {
+                if (problem != null) { updateDialogBuild = 0; toast("Update: $problem") }
+                else finishAndRemoveTask()
+            }
+        }.apply { isDaemon = true }.start()
     }
 
     override fun onPause() {
