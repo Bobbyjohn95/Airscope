@@ -161,7 +161,9 @@ K's asks of 2026-12-22 (in chat, all approved; build in this order, one release 
 ## Parked (needs a decision or evidence)
 - CI queue: the `build-apk` concurrency group is repo-wide, so a push to any branch cancels a PENDING run of main
   (the release build) and vice versa. Seen 2026-12-22. A per-branch group (`build-apk-${{ github.ref }}`) would fix
-  it; it is a workflow change next to the publish job, so it waits for K's yes.
+  it; it is a workflow change next to the publish job, so it waits for K's yes. The emulator's Search-dialog ANR
+  (software renderer, typing into the search box) hit main's v3.5 release run on 2026-12-22 too: a flake, 1 in ~8
+  runs since November, never seen on the phone; a re-push cleared it.
 - **From the 2026-12-22 whole-app bug hunt (three sonnet reviews), K's call, not changed:**
   - *Wi-Fi RTT ranging transmits.* SignalScanner asks access points for 802.11mc round-trip-time ranging every 5 s
     (startRanging sends request frames to the AP). It gives the sharpest distances the app has, but it is not
