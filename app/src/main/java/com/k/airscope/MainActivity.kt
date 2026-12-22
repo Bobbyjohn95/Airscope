@@ -731,6 +731,10 @@ class MainActivity : Activity() {
         append("GrapheneOS: the per-app \"Network\" permission must be on (App info → Permissions).\n")
         append("Names on your Wi-Fi (mDNS/SSDP, receive-only): ").append(Engine.lanStatusText).append('\n')
 
+        append("\n== Mapped cameras & police ==\n")
+        append("Around you (8 km, live): ").append(s.alprStatus.ifEmpty { "not started (tap START)" }).append('\n')
+        append("Georgia data: ").append(Engine.geo.statewideSummary()).append('\n')
+
         append("\n== Street map ==\n")
         append("Status: ").append(s.mapStatus.ifEmpty { "not started (tap START)" }).append('\n')
         val tm = Engine.geo.tiles(this@MainActivity)

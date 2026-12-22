@@ -565,9 +565,11 @@ class GeoTracker {
                         statewide = list; statewideIndex = Statewide.Index(list); statewideAt = now
                         statewideProgress = ""
                         Engine.store.log("SYS", "Georgia data ($reason): " + Statewide.summary(list, now, now))
+                        android.util.Log.i("AirScope", "Georgia data ($reason): " + Statewide.summary(list, now, now))
                     } else {
                         statewideProgress = "failed: $err"
                         Engine.store.log("SYS", "Georgia data download failed ($reason): $err")
+                        android.util.Log.w("AirScope", "Georgia data download failed ($reason): $err")
                     }
                 } finally {
                     statewideFetching = false

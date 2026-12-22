@@ -394,7 +394,7 @@ if tap "MORE ▾"; then
     done
     grep -qE "^(All reachable|Nothing reachable|Some services)" "$OUT/11c-diagnostics.txt" || note "  network test gave no result within 150 s (or the UI dump failed)"
     shot 11c-diagnostics-network
-    grep -E "^(Map tiles|ALPR data|Updates \(GitHub\)|All reachable|Nothing reachable|Some services)" "$OUT/11c-diagnostics.txt" | sed 's/^/  /' | tee -a "$SUMMARY"
+    grep -E "^(Map tiles|ALPR data|Updates \(GitHub\)|All reachable|Nothing reachable|Some services|Georgia data)" "$OUT/11c-diagnostics.txt" | sed 's/^/  /' | tee -a "$SUMMARY"
     # Street-layer cache (v3.0): while the camera rests, frames replay one recorded street layer. The share should be high
     # after the long still stretches of this test; "0%" with many frames would mean the cache never engages.
     if grep -qE "^Drawing:" "$OUT/11c-diagnostics.txt"; then
@@ -621,5 +621,8 @@ if grep -q "Process: $PKG" "$OUT/logcat-crash.txt" || grep -A2 "FATAL EXCEPTION"
 fi
 if grep -q "ANR in $PKG" "$OUT/logcat-full.txt"; then note "FAIL: AirScope froze (ANR)"; FAIL=1; fi
 if ! alive; then note "FAIL: AirScope is not running at the end"; FAIL=1; fi
+# v3.6: the statewide download writes one logcat line when it finishes (or fails); the UI dumps are too flaky to rely on
+GAL=$(adb logcat -d -s AirScope:I 2>/dev/null | grep -oE "Georgia data.*" | tail -1)
+if [ -n "$GAL" ]; then note "  Georgia data (logcat): $GAL"; else note "  Georgia data: no download finished during the run (servers slow, or the 9 cells took longer than the test)"; fi
 [ "$FAIL" = 0 ] && note "PASS: no crashes, no freezes, scan survived screen-off"
 exit $FAIL
