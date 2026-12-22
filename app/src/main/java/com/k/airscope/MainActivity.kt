@@ -820,12 +820,12 @@ class MainActivity : Activity() {
         sb.append("Alerts: ALPR cameras, gunshot detectors and speed cameras. Shown but silent: CCTV, traffic cameras, guard posts, ")
         sb.append("police stations.\n\n")
         sb.append("Honest limit: a street with no marker is not a street with no camera; it is a street nobody has mapped yet. ")
-        sb.append("The data refreshes by itself once a week over Wi-Fi (9 small downloads, a few MB in all).")
+        sb.append("The data refreshes by itself once a week over Wi-Fi (9 downloads, one per part of the state).")
         val running = geo.statewideFetching
         AlertDialog.Builder(this).setTitle("Georgia cameras & police")
             .setMessage(sb.toString())
             .setPositiveButton(if (running) "DOWNLOADING…" else if (geo.statewide.isEmpty()) "DOWNLOAD NOW" else "REFRESH NOW") { _, _ ->
-                if (!running) { geo.fetchStatewide("asked from MORE"); toast("Downloading Georgia data: MORE shows the progress") }
+                if (!running) toast(if (geo.fetchStatewide("asked from MORE")) "Downloading Georgia data: MORE shows the progress" else "Tap START first (the download runs with the scan engine)")
             }
             .setNegativeButton("Close", null)
             .show()
@@ -1067,7 +1067,7 @@ class MainActivity : Activity() {
         if (vis.isNotEmpty()) sb.append(" · located $located/${vis.count { it.kind != Kind.MAP }}")
         if (Engine.alprOn && (mode == Mode.POLICE || mode == Mode.ALL) && s.alprStatus.isNotEmpty()) {
             sb.append(" · ALPR map: ").append(s.alprStatus)
-            if (Engine.geo.statewide.isNotEmpty()) sb.append(" · GA ").append(String.format(Locale.US, "%,d", Engine.geo.statewide.size))
+            if (Engine.geo.statewide.isNotEmpty()) sb.append(" · GA area ").append(String.format(Locale.US, "%,d", Engine.geo.statewide.size))
         }
         if (Engine.hudOn && s.scanning) {
             val now = System.currentTimeMillis()

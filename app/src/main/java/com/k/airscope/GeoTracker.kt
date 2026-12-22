@@ -97,10 +97,12 @@ class GeoTracker {
         private set
     @Volatile var statewideFetching = false
         private set
+    private val statewideLock = java.util.concurrent.atomic.AtomicBoolean(false)
     /** "cell 4 of 9 · 812 so far" while downloading; the last error afterwards; empty when idle. */
     @Volatile var statewideProgress: String = ""
         private set
     private var statewideAutoTriedAt = 0L
+    private var statewideAutoCheckedAt = 0L
     private var mapFetching = false
     private var mapFailAt = 0L
     private var warn: String? = null
@@ -494,7 +496,7 @@ class GeoTracker {
             val loaded = try { Statewide.deserialize(File(ctx.filesDir, Statewide.FILE).readText()) } catch (_: Exception) { null }
             h.post {
                 if (loaded != null && statewide.isEmpty()) { statewide = loaded.list; statewideIndex = Statewide.Index(loaded.list); statewideAt = loaded.fetchedAt }
-                else if (loaded == null) statewideAt = -1L // nothing on disk: known, so the auto-download may start
+                else if (loaded == null && statewideAt == 0L) statewideAt = -1L // nothing usable on disk: known, so the auto-download may start
                 maybeAutoFetchStatewide()
             }
         }.apply { isDaemon = true }.start()
@@ -504,11 +506,14 @@ class GeoTracker {
     private fun maybeAutoFetchStatewide() {
         val ctx = app ?: return
         val now = System.currentTimeMillis()
-        if (!Statewide.stale(statewideAt, now) || statewideFetching || now - statewideAutoTriedAt < 6 * 3_600_000L) return
+        if (now - statewideAutoCheckedAt < 60_000) return // the network check once a minute, not every tick
+        statewideAutoCheckedAt = now
         val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java) ?: return
-        val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) } ?: return
-        if (!caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
-            !caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) return
+        val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        val unmetered = caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
+        val validated = caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        if (!Statewide.shouldAutoFetch(statewideAt != 0L, statewideAt, statewideFetching, statewideAutoTriedAt, now, unmetered, validated)) return
         statewideAutoTriedAt = now
         fetchStatewide("weekly refresh over Wi-Fi")
     }
@@ -517,44 +522,61 @@ class GeoTracker {
      * Downloads the whole state, cell by cell, on a background thread; any thread may call it. Keeps the old data
      * until the new set is complete (a half-downloaded state would be a map with holes that looked finished).
      */
-    fun fetchStatewide(reason: String) {
-        val ctx = app ?: return
-        val h = handler ?: return
-        if (statewideFetching) return
+    fun fetchStatewide(reason: String): Boolean {
+        val ctx = app ?: return false
+        val h = handler ?: return false
+        if (!statewideLock.compareAndSet(false, true)) return false
         statewideFetching = true
         statewideProgress = "starting…"
         Thread {
-            val cells = Statewide.cells()
-            val all = ArrayList<Alpr>()
             var error: String? = null
-            for ((i, cell) in cells.withIndex()) {
-                statewideProgress = "cell ${i + 1} of ${cells.size} · ${all.size} so far"
-                try {
-                    all += Statewide.parse(download(Statewide.query(cell)))
-                } catch (e: Throwable) {
-                    error = "cell ${i + 1} of ${cells.size}: " + (e.message ?: e.javaClass.simpleName); break
+            var list: List<Alpr> = emptyList()
+            var now = 0L
+            try {
+                val cells = Statewide.cells()
+                val all = ArrayList<Alpr>()
+                for ((i, cell) in cells.withIndex()) {
+                    statewideProgress = "cell ${i + 1} of ${cells.size} · ${all.size} so far"
+                    var got: List<Alpr>? = null
+                    var last: String? = null
+                    for (attempt in 1..3) { // a busy server gets a second and third chance before the whole state is given up
+                        try { got = Statewide.parse(download(Statewide.query(cell))); break }
+                        catch (e: Throwable) { last = e.message ?: e.javaClass.simpleName; if (attempt < 3) Thread.sleep(4_000L * attempt) }
+                    }
+                    if (got == null) { error = "cell ${i + 1} of ${cells.size}: $last"; break }
+                    all += got
                 }
+                now = System.currentTimeMillis()
+                if (error == null) {
+                    list = all.distinctBy { it.id }
+                    // Written to a temp file and renamed: a kill mid-write can never leave a half state that looks finished
+                    val f = File(ctx.filesDir, Statewide.FILE); val tmp = File(ctx.filesDir, Statewide.FILE + ".tmp")
+                    tmp.writeText(Statewide.serialize(list, now))
+                    if (!tmp.renameTo(f)) { f.delete(); if (!tmp.renameTo(f)) error = "couldn't save the file" }
+                }
+            } catch (e: Throwable) {
+                error = e.message ?: e.javaClass.simpleName
+                now = System.currentTimeMillis()
             }
-            val now = System.currentTimeMillis()
-            if (error == null) {
-                val list = all.distinctBy { it.id }
-                try { File(ctx.filesDir, Statewide.FILE).writeText(Statewide.serialize(list, now)) } catch (e: Exception) { error = "couldn't save: ${e.message}" }
-                h.post {
-                    statewide = list; statewideIndex = Statewide.Index(list); statewideAt = now
-                    statewideProgress = error ?: ""
+            val err = error
+            h.post {
+                try {
+                    if (err == null) {
+                        statewide = list; statewideIndex = Statewide.Index(list); statewideAt = now
+                        statewideProgress = ""
+                        Engine.store.log("SYS", "Georgia data ($reason): " + Statewide.summary(list, now, now))
+                    } else {
+                        statewideProgress = "failed: $err"
+                        Engine.store.log("SYS", "Georgia data download failed ($reason): $err")
+                    }
+                } finally {
                     statewideFetching = false
-                    Engine.store.log("SYS", "Georgia data ($reason): " + Statewide.summary(list, now, now))
-                    Engine.publish()
-                }
-            } else {
-                h.post {
-                    statewideProgress = "failed: $error"
-                    statewideFetching = false
-                    Engine.store.log("SYS", "Georgia data download failed ($reason): $error")
+                    statewideLock.set(false)
                     Engine.publish()
                 }
             }
         }.apply { isDaemon = true }.start()
+        return true
     }
 
     /** The statewide summary line for the MORE menu / dialog. */
@@ -626,7 +648,7 @@ class GeoTracker {
                 if (c.responseCode != 200) throw IllegalStateException("HTTP ${c.responseCode}")
                 val body = c.inputStream.bufferedReader().use { it.readText() }
                 // Overpass reports timeouts / overload as HTTP 200 with a "remark" and partial data: not a success.
-                if (OVERPASS_ERROR.containsMatchIn(body)) throw IllegalStateException("Overpass busy")
+                if (Statewide.serverRemark(body, OVERPASS_ERROR)) throw IllegalStateException("Overpass busy")
                 AlprLogic.notJsonReason(body)?.let { throw IllegalStateException(it) } // try the next server
                 return body
             } catch (e: Exception) {

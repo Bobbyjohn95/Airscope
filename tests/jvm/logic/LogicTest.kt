@@ -1581,6 +1581,23 @@ fun main() {
         val back = Statewide.deserialize(text)
         check("statewide: file round trip", back != null && back.fetchedAt == 1_700_000_000_000L && back.list == list, back?.list?.firstOrNull()?.toString())
         check("statewide: a foreign file is rejected", Statewide.deserialize("hello\n1\t2") == null && Statewide.deserialize("") == null)
+        check("statewide: a file cut short (no #end, or a wrong count) is rejected, not shown with silent holes",
+            Statewide.deserialize(text.substringBeforeLast("#end")) == null && Statewide.deserialize(text.replace("#end\t6", "#end\t5")) == null)
+        val nl = Statewide.parse("{\"elements\":[{\"type\":\"node\",\"id\":77,\"lat\":33.5,\"lon\":-84.5,\"tags\":{\"man_made\":\"surveillance\",\"camera:direction\":\"90\\nout\",\"operator\":\"a\\rb\"}}]}")
+        check("statewide: newlines in tags cannot split a record", nl.size == 1 && nl[0].direction == "90out" && nl[0].operator == "ab" &&
+            Statewide.deserialize(Statewide.serialize(nl, 5L))?.list == nl, nl.firstOrNull()?.toString())
+        check("statewide: NaN latitude in the file is skipped", Statewide.deserialize("#statewide\t1\t5\n1\tcamera\tNaN\t-84\n#end\t0\n")?.list?.isEmpty() == true)
+        val dup = Statewide.Index(listOf(Alpr(1, 33.9, -84.7, "camera", null, null, null), Alpr(2, 33.9, -84.7001, "camera", null, null, null), Alpr(3, 33.9, -84.7002, "camera", null, null, null)))
+        check("statewide: equal latitudes at the window edge are all found", dup.near(33.9, -84.7, 50.0).size == 3)
+        check("statewide: auto-fetch only when loaded, stale, idle, 6 h since the last try, unmetered and validated",
+            Statewide.shouldAutoFetch(true, -1L, false, 0L, 10L * 3_600_000L, true, true) &&
+                !Statewide.shouldAutoFetch(false, -1L, false, 0L, 10L * 3_600_000L, true, true) && !Statewide.shouldAutoFetch(true, -1L, true, 0L, 10L * 3_600_000L, true, true) &&
+                !Statewide.shouldAutoFetch(true, -1L, false, 5L * 3_600_000L, 10L * 3_600_000L, true, true) && !Statewide.shouldAutoFetch(true, -1L, false, 0L, 10L * 3_600_000L, false, true) &&
+                !Statewide.shouldAutoFetch(true, -1L, false, 0L, 10L * 3_600_000L, true, false) && !Statewide.shouldAutoFetch(true, 9L * 3_600_000L, false, 0L, 10L * 3_600_000L, true, true))
+        val rx = Regex("\"remark\"\\s*:\\s*\"[^\"]*(error|timed out|timeout|out of memory)", RegexOption.IGNORE_CASE)
+        check("statewide: a node's own 'remark' tag is data; the server's remark in the header is an error",
+            !Statewide.serverRemark("{\"elements\":[{\"id\":1,\"tags\":{\"remark\":\"timeout on this one\"}}]}", rx) &&
+                Statewide.serverRemark("{\"version\":0.6,\"remark\":\"runtime error: Query timed out\",\"elements\":[]}", rx))
         val idx = Statewide.Index(list)
         check("statewide: index finds what is within 1.2 km of a point and nothing farther", idx.near(33.9, -84.7, 1200.0).map { it.id }.sorted() == listOf(1L, 2L) &&
             idx.near(33.9, -84.7, 10.0).map { it.id } == listOf(1L) && idx.near(0.0, 0.0, 1000.0).isEmpty(), idx.near(33.9, -84.7, 1200.0).map { it.id })
@@ -1589,7 +1606,7 @@ fun main() {
         val merged = Statewide.merge(local, list)
         check("statewide: the live 8 km copy of a node wins over the statewide one", merged.size == 6 && merged.first { it.id == 1L }.direction == "95")
         val sum = Statewide.summary(list, 1_000L, 1_000L + 3 * 24 * 3_600_000L)
-        check("statewide: summary counts by kind and says how old", sum.startsWith("6 mapped in Georgia: ") && sum.contains("1 ALPR camera") && sum.contains("1 police station") && sum.endsWith("(OpenStreetMap, 3 days old)"), sum)
+        check("statewide: summary counts by kind and says how old", sum.startsWith("6 mapped in and around Georgia: ") && sum.contains("1 ALPR camera") && sum.contains("1 police station") && sum.endsWith("(OpenStreetMap, 3 days old)"), sum)
         check("statewide: stale after a week or when never fetched", Statewide.stale(0L, 1L) && Statewide.stale(-1L, 1L) && !Statewide.stale(1L, 1L + 6 * 24 * 3_600_000L) && Statewide.stale(1L, 1L + 8 * 24 * 3_600_000L))
         val cctvRow = Snapshot.alprView(AlprHit(list[2], 120.0, 90.0), 0L)
         val alprRow = Snapshot.alprView(AlprHit(list[0], 120.0, 90.0), 0L)
