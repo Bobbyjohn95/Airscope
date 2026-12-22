@@ -297,7 +297,12 @@
     ctx.closePath(); return any;
   }
 
+  // One thrown error in a frame must not stop the map for good: re-arm the next frame first, then draw.
   function draw(ts) {
+    requestAnimationFrame(draw);
+    try { drawFrame(ts); } catch (e) { if (!draw.warned) { draw.warned = true; console.error("draw", e); } }
+  }
+  function drawFrame(ts) {
     const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -462,7 +467,7 @@
       else { ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.globalAlpha = 0.8 * an.a; ctx.stroke(); ctx.globalAlpha = 1; }
       if (sel) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, s + 7, 0, 7); ctx.stroke(); }
       if (sel || d.level === "HIGH" || d.cat === "POLICE") {
-        const t = String((d.kind === "MAP" ? d.name.replace(" (mapped)", "") : d.name) + (placed ? "" : " ?")).slice(0, sel ? 28 : 18);
+        const t = String((d.kind === "MAP" ? String(d.name || "").replace(" (mapped)", "") : (d.name || "")) + (placed ? "" : " ?")).slice(0, sel ? 28 : 18);
         ctx.font = (sel ? 11 : 10) + "px ui-monospace, Menlo, monospace";
         ctx.fillStyle = "rgba(5,9,12,0.6)"; ctx.fillRect(x + s + 3, y - 8, ctx.measureText(t).width + 4, 12);
         ctx.fillStyle = sel ? "#fff" : col; ctx.fillText(t, x + s + 5, y + 3);
@@ -484,7 +489,6 @@
     const msg = !state.me && source === "live" ? (state.posStatus || "Waiting for the phone's GPS…") : state.me && state.me.rough && source === "live" ? "No GPS fix: " + (state.posStatus || "rough position") : !mapData && source === "live" ? "Street map loading on the phone…" : null;
     if (msg) { ctx.fillStyle = "#ffc400"; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.fillText(msg, w / 2 - ctx.measureText(msg).width / 2, 20); }
     if (!follow) { ctx.fillStyle = "#ffc400"; const t = "free view · tap ◎ to follow"; ctx.fillText(t, w / 2 - ctx.measureText(t).width / 2, h - 36); }
-    requestAnimationFrame(draw);
   }
 
   // ---------- gestures: 1 finger pan (+fling), 2 fingers pinch-zoom / twist-rotate / vertical-drag tilt ----------

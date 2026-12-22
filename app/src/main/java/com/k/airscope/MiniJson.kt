@@ -2,6 +2,8 @@ package com.k.airscope
 
 /** Minimal JSON parser (objects -> Map, arrays -> List, numbers -> Double/Long). No dependencies. */
 object MiniJson {
+    /** Nesting deeper than this is not data (a hostile body of "[[[[…" would overflow the stack: an Error, not an Exception). */
+    const val MAX_DEPTH = 64
     fun parse(s: String): Any? = P(s).run { ws(); value() }
 
     private class P(val s: String) {
@@ -9,12 +11,13 @@ object MiniJson {
 
         fun ws() { while (i < s.length && s[i].isWhitespace()) i++ }
 
+        var depth = 0
         fun value(): Any? {
             ws()
             if (i >= s.length) throw IllegalArgumentException("eof")
             return when (s[i]) {
-                '{' -> obj()
-                '[' -> arr()
+                '{' -> { if (++depth > MAX_DEPTH) throw IllegalArgumentException("too deep"); obj().also { depth-- } }
+                '[' -> { if (++depth > MAX_DEPTH) throw IllegalArgumentException("too deep"); arr().also { depth-- } }
                 '"' -> str()
                 't' -> lit("true", true)
                 'f' -> lit("false", false)

@@ -26,7 +26,11 @@ class DeviceStore {
         }
         // Separate sightings this session: it went quiet for 3+ minutes and came back
         when {
-            fresh || d.lastSeen < sessionStart || d.sightings == 0 -> { d.sightings = 1; d.sightingStart = now; d.sightPlaces.clear(); d.sightSpreadM = 0.0 }
+            fresh || d.lastSeen < sessionStart || d.sightings == 0 -> {
+                d.sightings = 1; d.sightingStart = now; d.sightPlaces.clear(); d.sightSpreadM = 0.0
+                // A new scan session re-arms the alerts: a camera or tracker met again hours later is news again.
+                if (!fresh && d.lastSeen < sessionStart) { d.alerted = false; d.alertedFollowing = false; d.maxLevelLogged = 0 }
+            }
             now - d.lastSeen > SIGHTING_GAP_MS -> {
                 d.sightings++
                 d.sightingStart = now
@@ -139,7 +143,11 @@ class DeviceStore {
     }
 
     /** Re-scores active devices; returns devices that should raise an alert now (each only once). */
-    fun rescore(now: Long): List<Device> {
+    /**
+     * @param canAlert whether an alert for this device would be shown now (inside the scan radius, not ignored). A
+     * device that wants an alert but cannot be shown stays un-alerted, so it still alerts when it comes into range.
+     */
+    fun rescore(now: Long, canAlert: (Device) -> Boolean = { true }): List<Device> {
         val act = active(now)
         val alerts = ArrayList<Device>()
         for (d in act) {
@@ -153,11 +161,11 @@ class DeviceStore {
                 d.maxLevelLogged = lvl
                 log(d.level.name, "${d.category.short} ${d.displayName()} [${d.id}] ${d.flags.joinToString("; ")}", now)
             }
-            if (!d.alerted && Heuristics.wantsAlert(d)) {
+            if (!d.alerted && Heuristics.wantsAlert(d) && canAlert(d)) {
                 d.alerted = true
                 d.alertedFollowing = AlertTones.classify(d) == AlertClass.FOLLOWING
                 alerts += d
-            } else if (d.alerted && !d.alertedFollowing && Heuristics.wantsAlert(d) && AlertTones.classify(d) == AlertClass.FOLLOWING) {
+            } else if (d.alerted && !d.alertedFollowing && Heuristics.wantsAlert(d) && AlertTones.classify(d) == AlertClass.FOLLOWING && canAlert(d)) {
                 // Already told about it as something nearby; now it is following you. That is worth one more alert
                 // (the following kind), and only one.
                 d.alertedFollowing = true

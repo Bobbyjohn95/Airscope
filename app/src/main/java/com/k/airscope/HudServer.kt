@@ -150,6 +150,8 @@ class HudServer(
         fun localIps(): List<String> = try {
             NetworkInterface.getNetworkInterfaces().toList()
                 .filter { it.isUp && !it.isLoopback }
+                // Wi-Fi / hotspot interfaces first: a carrier rmnet address is site-local too, and no iPhone can reach it
+                .sortedBy { val n = it.name.lowercase(); if (n.startsWith("wlan") || n.startsWith("ap") || n.startsWith("swlan")) 0 else 1 }
                 .flatMap { it.inetAddresses.toList() }
                 .filterIsInstance<Inet4Address>()
                 .filter { it.isSiteLocalAddress }

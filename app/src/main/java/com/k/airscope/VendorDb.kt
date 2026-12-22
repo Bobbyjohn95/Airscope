@@ -130,7 +130,8 @@ object Patterns {
     // hue / kasa must start a word (Charlotte, Despy, Ernest, Huerta are not gadgets; Google_Nest, MyArlo, Hue_Bridge are).
     private const val CAM = "cam(era|s)?(?![a-z])|camhi"
     val cameraIotName = rx("($CAM|ipc|dvr|nvr|wyze|v380|tuya|smartlife|esp[_-]|blink|(?<![a-z])arlo|myarlo|^ring|yi[-_]|xmeye|jxl|(?<![a-z])spy|spycam|hidvr|hikvision|dahua|reolink|eufy|tapo|(?<![a-z])kasa(?![a-z])|govee|(?<![a-z])hue(?![a-z])|huebridge|philips.?hue|switchbot|meross|(^|[^a-z])wiz([^a-z]|$)|\\bled\\b|bulb|plug|\\block\\b|roku|chromecast|echo|fire ?tv|sonos|printer|\\bhp-|epson|canon|brother|\\btv\\b|bravia|vizio|(?<![a-z])nest|googlenest|ecobee|doorbell|thermostat|sensor)")
-    val droneName = rx("(dji|mavic|tello|skydio|anafi|autel|\\bspark-|phantom|fpv|\\bmini \\d|avata)")
+    // Word starts (letters only): Castello, Costello, Avatar, Phantomtruck are not drones; Tello-ABC, DJI_Avata, FPV-cam are.
+    val droneName = rx("(dji|mavic|(?<![a-z])tello(?![a-z])|skydio|anafi|autel|\\bspark-|(?<![a-z])phantom(?![a-z])|(?<![a-z])fpv(?![a-z])|\\bmini \\d|(?<![a-z])avata(?![a-z]))")
     val cameraName = rx("($CAM|ipc|dvr|nvr|wyze|v380|xmeye|jxl|(?<![a-z])spy|spycam|hidvr|hikvision|dahua|reolink|eufy|blink|(?<![a-z])arlo|myarlo|^ring|esp[_-]|tuya|smartlife)")
     val hotspotName = rx("(iphone|android|galaxy|pixel|hotspot|moto|oneplus|redmi|'s phone|^direct-.*android)")
 

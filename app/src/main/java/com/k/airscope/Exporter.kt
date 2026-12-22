@@ -11,7 +11,12 @@ object Exporter {
     const val DEVICE_HEADER =
         "kind,id,category,label,name,vendor,avg_rssi,est_distance_m,dist_low_m,dist_high_m,dist_method,lat,lon,pos_err_m,seen_sec,score,level,details,flags"
 
-    private fun csv(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
+    /** Quoted cell; a leading = + - @ or tab/CR is prefixed with ' so an SSID can't become a spreadsheet formula. */
+    fun csvCell(s: String): String = csv(s)
+    private fun csv(s: String): String {
+        val safe = if (s.isNotEmpty() && s[0] in "=+-@\t\r") "'" + s else s
+        return "\"" + safe.replace("\"", "\"\"") + "\""
+    }
 
     fun devicesCsv(views: List<DeviceView>): String = buildString {
         appendLine(DEVICE_HEADER)

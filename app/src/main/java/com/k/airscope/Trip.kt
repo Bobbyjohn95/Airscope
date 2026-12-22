@@ -93,6 +93,7 @@ object Trip {
             f > 0 -> "$f followed you"
             tr > 0 -> plural(tr, "tracker") + " moved with you"
             i.distanceM == null -> "following unknown (no GPS)"
+            i.distanceM < StatusLine.SETTLED_M -> "too short to judge following"
             else -> "nothing followed you"
         }
         if (i.cameras.isNotEmpty()) parts += plural(i.cameras.size, "camera alert")
@@ -155,6 +156,7 @@ object Trip {
             riding.isNotEmpty() -> appendLine("Followed you: no device showed up again across places, but see the tracker line below.")
             withYou.size >= 5 -> appendLine("Followed you: nothing flagged. ${withYou.size} devices moved with you at once (a bus, train or group), which is not following.")
             withYou.isNotEmpty() -> appendLine("Followed you: nothing flagged. ${plural(withYou.size, "device")} moved with you (" + withYou.take(3).joinToString(", ") { it.title.take(24) } + "): a passenger's or your own, not enough on its own to call it following.")
+            i.distanceM != null && i.distanceM < StatusLine.SETTLED_M -> appendLine("Followed you: too short a trip to judge (the app needs about 2 km with a device turning up along the way).")
             else -> appendLine("Followed you: nothing.")
         }
         val trackers = rows.filter { it.bleTracker }

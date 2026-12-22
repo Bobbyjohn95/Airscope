@@ -446,7 +446,7 @@ object Engine {
             if (now - lastSpamCheck > 3_000) { lastSpamCheck = now; bleSpam.check(now) { store.devices[it] }?.let { securityEvent("BLE-SPAM", it, now) } }
             if (store.choicesChanged) { store.choicesChanged = false; Prefs.savePriorities(app, store.priorities); Prefs.saveTrusted(app, store.trustedKeys) }
             matchLanNames(now)
-            for (d in store.rescore(now)) if (withinRadius(d, now) && d.priority >= 0) deviceAlert?.invoke(d)
+            for (d in store.rescore(now) { withinRadius(it, now) && it.priority >= 0 }) deviceAlert?.invoke(d)
             // Re-estimate map positions for devices with new GPS-tagged samples: least recently estimated
             // first, so a newly appeared device is never starved by busy older ones.
             store.devices.values.asSequence()

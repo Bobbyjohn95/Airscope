@@ -55,7 +55,7 @@ class SignalScanner(ctx: Context, private val handler: Handler) {
     private var rttBusy = false
 
     private val wifiReceiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) = readWifi(fresh = i.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, true))
+        override fun onReceive(c: Context, i: Intent) = readWifi(fresh = i.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, true), fromBroadcast = true)
     }
 
     private val wifiTick = object : Runnable {
@@ -224,6 +224,8 @@ class SignalScanner(ctx: Context, private val handler: Handler) {
                 else -> if (r.secondaryPhy == BluetoothDevice.PHY_LE_2M) "2M PHY" else null
             }
         }
+        // 127 is Bluetooth's "RSSI not available" (seen on extended adverts); anything above 0 dBm is no reading
+        if (r.rssi >= 0) return
         d.addReading(r.rssi, now, r.timestampNanos)
         Engine.recordObservation(d, r.rssi, now, r.timestampNanos)
     }
@@ -243,10 +245,15 @@ class SignalScanner(ctx: Context, private val handler: Handler) {
         if (fromName != null) { d.owner = fromName; d.ownerFromLan = false }
     }
 
-    private fun readWifi(fresh: Boolean = false) {
+    /**
+     * @param fresh a scan broadcast said the list is new. The tick's own read of the cached list (fresh = false,
+     * [fromBroadcast] = false) is not a skipped scan: the real result arrives by broadcast a few seconds later, and
+     * calling skipped() here wiped the "vanished" evidence every 8 s (the alert could never fire).
+     */
+    private fun readWifi(fresh: Boolean = false, fromBroadcast: Boolean = false) {
         if (!Engine.wifiOn || !running) return
         val results = try { wifi.scanResults } catch (_: SecurityException) { return } ?: return
-        if (!fresh) Engine.disruption.skipped()
+        if (!fresh && fromBroadcast) Engine.disruption.skipped()
         val now = System.currentTimeMillis()
         val bootNow = SystemClock.elapsedRealtime()
         var heard = 0

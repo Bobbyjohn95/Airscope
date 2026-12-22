@@ -949,7 +949,11 @@ class MapView3D(ctx: Context) : View(ctx) {
         statusShown = msg != null
         if (msg != null) {
             label.color = Ui.AMBER
-            val m = if (label.measureText(msg) > w - 120 * dp) msg.take(46) + "… ⓘ" else msg
+            val room = w - 120 * dp
+            val m = if (label.measureText(msg) > room) {
+                val n = label.breakText(msg, true, room - label.measureText("… ⓘ"), null)
+                msg.take(n.coerceAtLeast(8)).trimEnd() + "… ⓘ"
+            } else msg
             fill.color = Ui.BG; fill.alpha = 200
             c.drawRect(w / 2 - label.measureText(m) / 2 - 6 * dp, 6 * dp, w / 2 + label.measureText(m) / 2 + 6 * dp, 26 * dp, fill)
             c.drawText(m, w / 2 - label.measureText(m) / 2, 20 * dp, label)

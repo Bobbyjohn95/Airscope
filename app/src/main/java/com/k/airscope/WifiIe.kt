@@ -130,10 +130,11 @@ object RemoteId {
                     info.lat = lat; info.lon = lon
                 }
                 val geoAlt = ((d[o + 15].toInt() and 0xFF) or ((d[o + 16].toInt() and 0xFF) shl 8))
-                if (geoAlt != 0) info.altM = geoAlt * 0.5 - 1000
+                // 0xFFFF = "unknown" (ASTM F3411); 0 = -1000 m, which is also what every unset field reads, so unknown too
+                if (geoAlt != 0 && geoAlt != 0xFFFF) info.altM = geoAlt * 0.5 - 1000
                 val mult = if ((d[o + 1].toInt() and 0x01) != 0) 0.75 else 0.25
                 val sp = d[o + 3].toInt() and 0xFF
-                info.speedMs = if (mult == 0.75) sp * 0.75 + 255 * 0.25 else sp * 0.25
+                if (sp != 255) info.speedMs = if (mult == 0.75) sp * 0.75 + 255 * 0.25 else sp * 0.25 // 255 = unknown
             }
             0xF -> if (!inPack && o + 3 <= d.size) { // Message pack
                 val size = d[o + 1].toInt() and 0xFF

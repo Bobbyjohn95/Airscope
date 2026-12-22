@@ -116,6 +116,14 @@ object VectorTile {
     private const val MAX_RAW = 16 shl 20
 
     /**
+     * A body that can be a vector tile: gzip (1f 8b) or a protobuf whose first field is a layer (tag 0x1a = field 3,
+     * length-delimited). An empty body, an HTML login page ("<!DO…") or a JSON error is not one, however the HTTP
+     * status read, and must never be saved as a tile for 30 days.
+     */
+    fun looksLikeTile(bytes: ByteArray): Boolean =
+        bytes.size >= 2 && ((bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) || bytes[0] == 0x1a.toByte())
+
+    /**
      * Decodes a tile (raw protobuf or gzip). Never throws: on truncated or corrupt input it returns
      * whatever decoded cleanly (possibly an empty MapData).
      */

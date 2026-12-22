@@ -132,6 +132,17 @@ class TileManager(
                     }
                     return
                 }
+                if (!VectorTile.looksLikeTile(bytes)) {
+                    // HTTP 200 with an HTML login page or an error body: not a tile; never saved, retried like a failure
+                    synchronized(stats) { stats.failed++ }
+                    stats.lastError = "not a tile (" + (if (bytes.isEmpty()) "empty" else "starts with " + String(bytes, 0, minOf(12, bytes.size), Charsets.ISO_8859_1).replace(Regex("[^ -~]"), "?")) + ")"
+                    stats.lastErrorAt = clock()
+                    synchronized(inFlight) {
+                        val c = failures[id.key]
+                        failures[id.key] = longArrayOf(clock(), (c?.get(1) ?: 0L) + 1)
+                    }
+                    return
+                }
                 stats.lastLatencyMs = (System.nanoTime() - t0) / 1_000_000
                 synchronized(stats) { stats.downloaded++; stats.bytes += bytes.size }
                 stats.lastOkAt = clock()
@@ -210,6 +221,7 @@ class TileManager(
             dl.execute {
                 try {
                     val bytes = fetcher(url(id))
+                    if (!VectorTile.looksLikeTile(bytes)) throw IllegalStateException("not a tile (HTTP 200 without tile data)")
                     save(f, bytes)
                     synchronized(stats) { stats.downloaded++; stats.bytes += bytes.size }; stats.lastOkAt = clock()
                 } catch (e: Exception) {

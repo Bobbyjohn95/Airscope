@@ -83,6 +83,14 @@ fun main() {
     putLe32(loc, 5, 339_234_567); putLe32(loc, 9, -847_012_345)
     val rid = RemoteId.parseBle(bytes(0x0D, 0x02, *loc))
     check("Remote ID location decode", rid?.lat?.let { kotlin.math.abs(it - 33.9234567) < 1e-6 } == true && rid.lon?.let { kotlin.math.abs(it + 84.7012345) < 1e-6 } == true, "${rid?.lat} ${rid?.lon}")
+    run {
+        val unk = loc.copyOf(); unk[15] = 0xFF; unk[16] = 0xFF; unk[3] = 255
+        val u = RemoteId.parseBle(bytes(0x0D, 0x02, *unk))
+        check("Remote ID: altitude 0xFFFF and speed 255 are 'unknown', not 31767 m and 63.75 m/s", u != null && u.altM == null && u.speedMs == null, "${u?.altM} ${u?.speedMs}")
+        val known = loc.copyOf(); known[15] = 0xD0; known[16] = 0x07; known[3] = 40 // 2000*0.5-1000 = 0 m; 40*0.25 = 10 m/s
+        val k = RemoteId.parseBle(bytes(0x0D, 0x02, *known))
+        check("Remote ID: a real altitude and speed still decode", k?.altM == 0.0 && k.speedMs == 10.0, "${k?.altM} ${k?.speedMs}")
+    }
 
     val tesla = Classifier.classifyBle("c1:22:33:44:55:66", true, AdvParser.parse(ad(name("S1a87a5a75f3df858C"))), db)
     check("Tesla BLE key name -> VEHICLE", tesla.category == Category.VEHICLE, tesla.label)
@@ -172,6 +180,10 @@ fun main() {
     check("myChevrolet -> VEHICLE", wifi("6a:11:22:33:44:56", "myChevrolet 5821").category == Category.VEHICLE)
     check("VIOFO -> dash cam", wifi("6a:11:22:33:44:57", "VIOFO_A129_PRO").label == "Dash cam")
     check("TELLO -> DRONE", wifi("60:60:1f:00:00:01", "TELLO-5F2A1B").category == Category.DRONE)
+    check("Costello / Avatar_5G / PhantomTruck are not drones", wifi("f8:e4:3b:00:00:02", "Costello").category != Category.DRONE &&
+        wifi("f8:e4:3b:00:00:03", "Avatar_5G").category != Category.DRONE && wifi("f8:e4:3b:00:00:04", "PhantomTruck").category != Category.DRONE)
+    check("DJI_Avata / FPV-cam / Phantom 4 are", wifi("f8:e4:3b:00:00:05", "DJI_Avata").category == Category.DRONE &&
+        wifi("f8:e4:3b:00:00:06", "FPV-cam").category == Category.DRONE && wifi("60:60:1f:00:00:07", "Phantom 4").category == Category.DRONE)
     val esp = wifi("dc:4f:22:12:34:56", "ESP_C1A2B3", "[ESS]")
     check("ESP SSID -> camera/IoT + camera finding", esp.category == Category.CAMERA_IOT && esp.findings.any { it.points == 30 }, "${esp.category} ${esp.findings}")
 
@@ -549,6 +561,14 @@ fun main() {
     check("Direction range 350-10 -> 0", Geo.parseDirection("350-10") == 0.0, Geo.parseDirection("350-10"))
     check("Direction list takes first", Geo.parseDirection("90;180") == 90.0)
     check("Direction junk -> null", Geo.parseDirection("toward road") == null)
+    check("Direction 1e999 (infinite) -> null, never NaN", Geo.parseDirection("1e999") == null && Geo.parseDirection("NaN") == null)
+    check("JSON nesting past the cap is rejected, not a stack overflow", try { MiniJson.parse("[".repeat(100_000)); false } catch (e: IllegalArgumentException) { true } catch (e: StackOverflowError) { false })
+    check("JSON 64 levels still parse", (MiniJson.parse("[".repeat(60) + "]".repeat(60)) as List<*>).size == 1)
+    check("Tile sniff: gzip and protobuf layer bodies are tiles; HTML, JSON and empty are not",
+        VectorTile.looksLikeTile(byteArrayOf(0x1f, 0x8b.toByte(), 8)) && VectorTile.looksLikeTile(byteArrayOf(0x1a, 0x05, 0x0a)) &&
+            !VectorTile.looksLikeTile("<!DOCTYPE html>".toByteArray()) && !VectorTile.looksLikeTile("{\"error\":1}".toByteArray()) && !VectorTile.looksLikeTile(ByteArray(0)))
+    check("CSV: a cell starting with = + - @ cannot become a spreadsheet formula",
+        Exporter.devicesCsv(emptyList()).startsWith("kind") && Exporter.csvCell("=HYPERLINK(\"x\")") == "\"'=HYPERLINK(\"\"x\"\")\"" && Exporter.csvCell("-5 Guest") == "\"'-5 Guest\"" && Exporter.csvCell("Sam's WiFi") == "\"Sam's WiFi\"", Exporter.csvCell("=HYPERLINK(\"x\")"))
 
     // ---- Richer details
     val pods = Classifier.classifyBle("4a:11:22:33:44:56", true, AdvParser.parse(ad(0x01 to bytes(0x1A), mfr(0x004C, 0x07, 0x19, 0x01, 0x14, 0x20, 0x55, 0x89, 0x45, 0x00))), db)
@@ -688,7 +708,8 @@ fun main() {
         val dir = java.nio.file.Files.createTempDirectory("tiles").toFile()
         var calls = 0
         var fail = true
-        val tm = TileManager(dir, { url -> calls++; if (fail) throw java.io.IOException("HTTP 503") else ByteArray(0) }, threads = 1)
+        val TILE = ByteArray(16) { 1 }.also { it[0] = 0x1a } // a body that passes looksLikeTile (protobuf layer tag)
+        val tm = TileManager(dir, { url -> calls++; if (fail) throw java.io.IOException("HTTP 503") else TILE }, threads = 1)
         val ids = Tiles.around(33.92, -84.84, 500.0, 14)
         fun waitFor(cond: () -> Boolean) { val t0 = System.currentTimeMillis(); while (!cond() && System.currentTimeMillis() - t0 < 5000) Thread.sleep(20) }
         tm.request(ids); waitFor { tm.stats.failed >= ids.size }
@@ -697,11 +718,18 @@ fun main() {
         tm.request(ids); Thread.sleep(200)
         check("Tiles: failed tiles back off (no hammering)", calls == before, "$before -> $calls")
         fail = false
-        val tm2 = TileManager(dir, { calls++; ByteArray(16) { 1 } }, threads = 2)
+        run {
+            val dirH = java.nio.file.Files.createTempDirectory("tiles-html").toFile()
+            var n = 0
+            val tmH = TileManager(dirH, { n++; "<!DOCTYPE html><title>Login</title>".toByteArray() }, threads = 1)
+            tmH.request(listOf(Tiles.TileId(14, 4000, 6000))); waitFor { tmH.stats.failed >= 1 }; Thread.sleep(50)
+            check("Tiles: an HTTP 200 login page is not saved as a tile", n == 1 && dirH.walkTopDown().none { it.isFile } && tmH.stats.failed == 1 && tmH.stats.lastError?.startsWith("not a tile") == true, "${tmH.stats.failed} ${tmH.stats.lastError} ${dirH.walkTopDown().filter { it.isFile }.toList()}")
+        }
+        val tm2 = TileManager(dir, { calls++; TILE }, threads = 2)
         tm2.request(ids); waitFor { ids.all { tm2.cached(it) != null } }
         check("Tiles: downloaded tiles saved to disk", ids.all { tm2.onDisk(it) } && tm2.cached(ids[0]) != null)
         val c0 = calls
-        val tm3 = TileManager(dir, { calls++; ByteArray(16) { 1 } }, threads = 2)
+        val tm3 = TileManager(dir, { calls++; TILE }, threads = 2)
         tm3.request(ids); waitFor { tm3.stats.fromDisk >= ids.size }
         check("Tiles: second run loads from the phone, no network", calls == c0 && tm3.stats.fromDisk >= ids.size, "${calls - c0} downloads")
         // Counters are bumped by several threads at once: an increment must never be lost (CI saw 15 of 16 once).
@@ -709,9 +737,9 @@ fun main() {
         run {
             val dir2 = java.nio.file.Files.createTempDirectory("tiles2").toFile()
             val many = Tiles.around(33.92, -84.84, 2500.0, 14)
-            val a = TileManager(dir2, { ByteArray(16) { 1 } }, threads = 4)
+            val a = TileManager(dir2, { TILE }, threads = 4)
             a.request(many); waitFor { a.stats.downloaded >= many.size && many.all { a.onDisk(it) } }
-            val b = TileManager(dir2, { ByteArray(16) { 1 } }, threads = 4)
+            val b = TileManager(dir2, { TILE }, threads = 4)
             b.request(many); waitFor { b.stats.fromDisk >= many.size }
             check("Tiles: ${many.size} parallel loads counted exactly", a.stats.downloaded == many.size && b.stats.fromDisk == many.size, "${a.stats.downloaded} downloaded, ${b.stats.fromDisk} from disk")
             dir2.deleteRecursively()
@@ -719,7 +747,7 @@ fun main() {
         var last = 0; var outOfOrder = 0
         // Pair up the offline downloads so two tiles finish at the same moment (the ordering race needs that).
         val pair = java.util.concurrent.CyclicBarrier(2)
-        val tm4 = TileManager(dir, { calls++; try { pair.await(300, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (e: Exception) { pair.reset() }; ByteArray(16) { 1 } }, threads = 2)
+        val tm4 = TileManager(dir, { calls++; try { pair.await(300, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (e: Exception) { pair.reset() }; TILE }, threads = 2)
         val failed = tm4.downloadArea(33.92, -84.84, 3000.0, { d, _, _ -> if (d <= last) outOfOrder++; last = d }, { false })
         check("Offline area: every tile saved", failed == 0 && last == Tiles.around(33.92, -84.84, 3000.0, 14).size, "$failed failed, $last done")
         check("Offline area: progress reported in order", outOfOrder == 0, "$outOfOrder steps went backwards")
@@ -778,6 +806,20 @@ fun main() {
         check("Watched device alerts even at LOW", Heuristics.wantsAlert(ph))
         st.watchRules = emptyList(); st.rescore(t0 + 1000)
         check("Rule removed -> priority cleared", ph.priority == 0)
+        // Alerts outside the scan radius are not used up; a new session re-arms them
+        run {
+            val st3 = DeviceStore(); st3.sessionStart = t0
+            st3.watchRules = listOf("pixel")
+            val p3 = st3.upsert("c1:22:33:44:55:98", Kind.BLE, t0).apply { name = "Pixel 8"; category = Category.PHONE; addReading(-70, t0) }
+            val a1 = st3.rescore(t0) { false }
+            check("rescore: a device that wants an alert but is out of radius is NOT marked alerted", a1.isEmpty() && !p3.alerted, "${p3.alerted}")
+            val a2 = st3.rescore(t0 + 1000) { true }
+            check("rescore: it alerts once it comes into radius", a2 == listOf(p3) && p3.alerted)
+            check("rescore: and not again", st3.rescore(t0 + 2000) { true }.isEmpty())
+            st3.sessionStart = t0 + 3 * 3_600_000L
+            st3.upsert("c1:22:33:44:55:98", Kind.BLE, t0 + 3 * 3_600_000L + 1000).addReading(-70, t0 + 3 * 3_600_000L + 1000)
+            check("rescore: a new scan session re-arms the alert", !p3.alerted && st3.rescore(t0 + 3 * 3_600_000L + 2000) { true } == listOf(p3), "${p3.alerted}")
+        }
     }
 
     // ---- Heading fusion (gyro + gated compass + GPS course)
@@ -1282,12 +1324,15 @@ fun main() {
         val rider = Trip.build(Trip.Input(t, t + 20 * 60_000, 5000.0, listOf(row("AirTag", Category.TRACKER, score = 35, follow = 5000.0, tracker = true)), emptyList(), emptyList(), emptyList()))
         check("trip: a tracker riding along 5 km is reported, not 'none stayed with you'", rider.text.contains("AirTag moved with you for 5.0 km · score 35: if it isn't yours, look for it") &&
             rider.text.contains("see the tracker line below") && !rider.text.contains("None of them") && rider.headline.contains("1 tracker moved with you"), rider.text + rider.headline)
+        val short = Trip.build(Trip.Input(t, t + 9 * 60_000, 600.0, listOf(row("HomeNet", Category.NETWORK, Kind.WIFI, days = 4, grade = 'A', fixed = true)), emptyList(), emptyList(), emptyList()))
+        check("trip: under 2 km the report says it is too short to judge following, not 'nothing followed you'",
+            short.text.contains("Followed you: too short a trip to judge") && short.headline.contains("too short to judge following") && !short.text.contains("Followed you: nothing."), short.text + short.headline)
         val quiet = Trip.build(Trip.Input(t, t + 3 * 60_000, null, listOf(row("HomeNet", Category.NETWORK, Kind.WIFI, days = 4, grade = 'A', fixed = true), row("Tile", Category.TRACKER, tracker = true)), emptyList(), emptyList(), emptyList()))
         check("trip: no GPS -> distance, following and cameras unknown", quiet.text.contains("Distance: unknown (no precise GPS fix") && quiet.text.contains("Followed you: unknown.") &&
             quiet.text.contains("Mapped cameras: no alert (no GPS fix") && !quiet.text.contains("None of them") && quiet.headline == "3 min · 2 devices · following unknown (no GPS)", quiet.text + quiet.headline)
-        val clear = Trip.build(Trip.Input(t, t + 3 * 60_000, 800.0, listOf(row("HomeNet", Category.NETWORK, Kind.WIFI, days = 4, grade = 'A', fixed = true)), emptyList(), emptyList(), emptyList(), cameraAlerts = false))
+        val clear = Trip.build(Trip.Input(t, t + 3 * 60_000, 2800.0, listOf(row("HomeNet", Category.NETWORK, Kind.WIFI, days = 4, grade = 'A', fixed = true)), emptyList(), emptyList(), emptyList(), cameraAlerts = false))
         check("trip: quiet trip, camera alerts off", clear.text.contains("Followed you: nothing.") && clear.text.contains("Security: nothing to report.") && clear.text.contains("Mapped cameras: alerts were off") &&
-            clear.headline == "3 min · 800 m · 1 device · nothing followed you", clear.headline)
+            clear.headline == "3 min · 2.8 km · 1 device · nothing followed you", clear.headline)
         val noMap = Trip.build(Trip.Input(t, t + 3 * 60_000, 800.0, listOf(row("HomeNet", Category.NETWORK, Kind.WIFI, days = 4, grade = 'A', fixed = true)), emptyList(), emptyList(), emptyList(), cameraMap = false))
         check("trip: camera map never loaded -> cameras unknown, not 'no alert'", noMap.text.contains("Mapped cameras: unknown (no camera map data was available, not even a saved copy") && !noMap.text.contains("within range of your track"), noMap.text)
         val noMapLive = Trip.build(Trip.Input(t, t + 60_000, 100.0, emptyList(), emptyList(), emptyList(), emptyList(), live = true, cameraMap = false))

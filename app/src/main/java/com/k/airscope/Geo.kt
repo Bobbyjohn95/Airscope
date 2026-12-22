@@ -49,7 +49,7 @@ object Geo {
             if (b < a) b += 360.0
             return ((a + b) / 2) % 360
         }
-        return t.toDoubleOrNull()?.let { ((it % 360) + 360) % 360 }
+        return t.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { ((it % 360) + 360) % 360 }
     }
 
     fun cardinal(deg: Double): String {

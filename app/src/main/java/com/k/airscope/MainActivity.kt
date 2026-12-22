@@ -485,7 +485,7 @@ class MainActivity : Activity() {
             when (it.itemId) {
                 1 -> showSetup(false)
                 2 -> showUpdates()
-                3 -> { Engine.setAlpr(!Engine.alprOn); toast(if (!Engine.alprOn) "Mapped ALPR alerts on" else "Mapped ALPR alerts off") }
+                3 -> { val on = !Engine.alprOn; Engine.setAlpr(on); toast(if (on) "Mapped ALPR alerts on" else "Mapped ALPR alerts off") }
                 4 -> export()
                 5 -> { Engine.clear(); selectedKey = null }
                 6 -> showAbout()

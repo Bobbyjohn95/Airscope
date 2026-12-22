@@ -221,6 +221,8 @@ class GeoTracker {
     fun stop() {
         val m = lm ?: return
         clearRough() // a rough position must not be shown as current on the next START, hours later
+        // nor a precise one: the filter is time-guarded, but lat/lon/speed would be shown as live after STOP
+        lat = null; lon = null; accuracy = 0.0; vx = 0.0; vy = 0.0
         posStatus = ""
         try { m.removeUpdates(listener) } catch (_: Exception) { }
         try { m.unregisterGnssStatusCallback(gnssStatus) } catch (_: Exception) { }
@@ -389,7 +391,7 @@ class GeoTracker {
             val res = try {
                 val json = download(if (fast) MapData.fastQuery(tLat, tLon) else MapData.query(tLat, tLon))
                 Result.success(json to MapData.parse(json, tLat, tLon, System.currentTimeMillis(), fast))
-            } catch (e: Exception) { Result.failure(e) }
+            } catch (e: Throwable) { Result.failure(e) } // Throwable: a StackOverflowError from a hostile body must not kill the thread
             h.post {
                 mapFetching = false
                 res.onSuccess { (json, data) ->
@@ -445,7 +447,7 @@ class GeoTracker {
             val res = try {
                 val json = download(AlprLogic.overpassQuery(la, lo))
                 Result.success(json to AlprLogic.parse(json))
-            } catch (e: Exception) { Result.failure(e) }
+            } catch (e: Throwable) { Result.failure(e) } // Throwable: a StackOverflowError from a hostile body must not kill the thread
             h.post {
                 alprFetching = false
                 res.onSuccess { (json, parsed) ->
