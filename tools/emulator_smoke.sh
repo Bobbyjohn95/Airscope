@@ -566,6 +566,9 @@ shot 15-after-report
 # old) or, failing that, a waiting text that names the satellites / open sky. Informational unless it claims a live fix.
 note "-- restart the scan without a new fix: last known / waiting text (v3.4)"
 ensure_app
+dismiss "Close" >/dev/null 2>&1 || true
+# If the STOP above missed (dump blindness), the START/STOP button still reads STOP: stop first, then start.
+if adb shell dumpsys activity services "$PKG" | grep -q "ScanService"; then stop_scan >/dev/null 2>&1 || true; dismiss "Close" >/dev/null 2>&1 || true; fi
 tap "START"; sleep 4
 shot 16-restart-no-fix
 screen_text > "$OUT/16-restart-no-fix.txt"

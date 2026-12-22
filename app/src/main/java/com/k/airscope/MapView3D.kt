@@ -939,6 +939,7 @@ class MapView3D(ctx: Context) : View(ctx) {
 
         val problem = snap.mapStatus.contains("unreachable") || snap.mapStatus.contains("failing")
         val msg = when {
+            snap.myLat == null && !snap.scanning -> null // not listening: nothing is being waited for
             snap.myLat == null -> (snap.posStatus.ifEmpty { "Waiting for GPS… (go outside or near a window)" }) + " ⓘ"
             snap.myRough -> "No GPS fix: " + snap.posStatus.ifEmpty { "rough position" } + " ⓘ"
             viewMode == ViewMode.RADAR -> null
