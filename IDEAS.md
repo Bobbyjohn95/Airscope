@@ -147,7 +147,7 @@ K's asks of 2026-12-22 (in chat, all approved; build in this order, one release 
   close and reopen the app to install it" as an in-app notice AND a notification, and does not go on as if nothing
   happened: the next open installs it. K asked for this explicitly, so the updater may be touched for it; the signing
   key, the publish job and the update source stay as they are.
-- **Status:** built 2026-12-22 (branch `update-restart-intro`, README "v3.5"); opus review adopted; emulator runs green,
+- **Status:** merged to main 2026-12-22 (README "v3.5"); opus review adopted; 4 emulator runs green,
   02d-intro.png shows the poster. The forced update notice cannot be exercised on CI (no newer release than the branch
   build), so its first real test is K's phone on the release after this one.
 
@@ -159,6 +159,9 @@ K's asks of 2026-12-22 (in chat, all approved; build in this order, one release 
   network no longer "following you", km distances, diagnostics probe of the fallback camera server.
 
 ## Parked (needs a decision or evidence)
+- CI queue: the `build-apk` concurrency group is repo-wide, so a push to any branch cancels a PENDING run of main
+  (the release build) and vice versa. Seen 2026-12-22. A per-branch group (`build-apk-${{ github.ref }}`) would fix
+  it; it is a workflow change next to the publish job, so it waits for K's yes.
 - **From the 2026-12-22 whole-app bug hunt (three sonnet reviews), K's call, not changed:**
   - *Wi-Fi RTT ranging transmits.* SignalScanner asks access points for 802.11mc round-trip-time ranging every 5 s
     (startRanging sends request frames to the AP). It gives the sharpest distances the app has, but it is not
