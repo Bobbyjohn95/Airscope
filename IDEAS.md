@@ -30,7 +30,8 @@ K's asks of 2026-12-22 (in chat, all approved; build in this order, one release 
   live refresh. Map and alerts tell the types apart (a CCTV is not an ALPR). Size: ~300 lines + tests.
 - **Status:** built 2026-12-22 (branch `statewide-georgia`, README "v3.6"): emulator run 2 downloaded the whole state
   by itself (13,823 nodes: 12,308 ALPR, 508 gunshot detectors, 52 speed cameras, 556 CCTV, 133 traffic, 265 police
-  stations); sonnet review adopted. Ships after its third green run.
+  stations); sonnet review adopted. Shipped 2026-12-22 as build 145 (4 green branch runs + main's run; Overpass was
+  down for the last three, the app logged it honestly and retries).
 
 ### C. Cyberpunk look + friendlier, more helpful UI
 - **What:** full restyle (K: "cybernetic and cyber punk like"): neon palette (magenta / cyan / acid green), scanline
@@ -40,7 +41,7 @@ K's asks of 2026-12-22 (in chat, all approved; build in this order, one release 
   Build 2 variants through the emulator and show K screenshots. Size: large, several runs; the look and the
   usability pieces may ship separately.
 - **Status:** first piece built 2026-12-22 (branch `cyberpunk-look`, README "v3.7": the look + the guide + empty
-  states); sonnet review adopted; emulator runs green (01b-tour / 02f-guide / 04-highway-mid show the look). Still to come under C: a first-run tour with pictures, "what this means" lines in the details sheet, fewer
+  states); shipped 2026-12-22 as build 148 (sonnet review adopted; 3 green branch runs + main's run). Still to come under C: a first-run tour with pictures, "what this means" lines in the details sheet, fewer
   taps to trip report / places, and K's verdict on the look (screenshots in the Sunday roundup).
 
 ### D. Standing rule (K, 2026-12-22): test the entire app before every release
@@ -151,7 +152,7 @@ K's asks of 2026-12-22 (in chat, all approved; build in this order, one release 
   close and reopen the app to install it" as an in-app notice AND a notification, and does not go on as if nothing
   happened: the next open installs it. K asked for this explicitly, so the updater may be touched for it; the signing
   key, the publish job and the update source stay as they are.
-- **Status:** merged to main 2026-12-22 (README "v3.5"); opus review adopted; 4 emulator runs green,
+- **Status:** shipped 2026-12-22 as build 143 (README "v3.5"); opus review adopted; 4 emulator runs green,
   02d-intro.png shows the poster. The forced update notice cannot be exercised on CI (no newer release than the branch
   build), so its first real test is K's phone on the release after this one.
 
