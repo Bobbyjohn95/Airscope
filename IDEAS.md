@@ -40,7 +40,7 @@ K's asks of 2026-12-22 (in chat, all approved; build in this order, one release 
   Build 2 variants through the emulator and show K screenshots. Size: large, several runs; the look and the
   usability pieces may ship separately.
 - **Status:** first piece built 2026-12-22 (branch `cyberpunk-look`, README "v3.7": the look + the guide + empty
-  states). Still to come under C: a first-run tour with pictures, "what this means" lines in the details sheet, fewer
+  states); sonnet review adopted; emulator runs green (01b-tour / 02f-guide / 04-highway-mid show the look). Still to come under C: a first-run tour with pictures, "what this means" lines in the details sheet, fewer
   taps to trip report / places, and K's verdict on the look (screenshots in the Sunday roundup).
 
 ### D. Standing rule (K, 2026-12-22): test the entire app before every release
