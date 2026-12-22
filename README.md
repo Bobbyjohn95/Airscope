@@ -19,6 +19,20 @@ broadcast. It never connects to, jams, deauths or transmits to anything.
 - **Honest limit, said in the dialog:** a street with no marker is a street nobody has mapped yet, not a street with
   no camera. The data is OpenStreetMap's, credited as before; same servers as the live download (no new host).
 
+## What's new in v3.5: a loading screen, and a clear "restart to update"
+- **A loading screen on every open**, the way a game opens: AirScope's poster art (an original goth-cyberpunk
+  character drawn for the app, holding the radar), the name, a loading bar and one plain-words tip about the app
+  (a different one each time). It lasts about two seconds or until you tap it; the app is already working underneath,
+  so nothing is slower. The tips are the first piece of the friendlier app you asked for: they say what the sentence
+  at the top means, what the four buzz patterns are, what "following" needs before it is claimed, and so on.
+- **A new release now asks you to restart, and does it for you.** When a build has been downloaded and checked, you
+  get a notification ("New AirScope update: restart to install") and, in the app, a notice that cannot be swiped away:
+  "AirScope build N is downloaded and checked. Close AirScope and open it again to install it." Its one button,
+  CLOSE & INSTALL, checks first that the install can go ahead, then stops the scan if one is running (its trip report arrives as a notification), installs the build and closes the app;
+  open it again and it carries on, scanning resumed if it was. Before, an update waited quietly until you happened to
+  leave the app or stop scanning. Nothing about where updates come from, how they are checked or the signing key
+  changed.
+
 ## What's new in v3.4: no more sitting at "waiting for GPS"
 - **The app shows roughly where you are as soon as it can.** Before, any position worse than ±150 m was thrown away,
   so a first GPS fix (often ±200 m to ±2 km), GrapheneOS's network location and a position from half an hour ago all

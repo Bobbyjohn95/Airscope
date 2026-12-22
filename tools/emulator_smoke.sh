@@ -220,8 +220,14 @@ adb shell input keyevent KEYCODE_HOME; sleep 1
 adb shell am force-stop "$PKG"; sleep 1
 adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1; sleep 0.3
 shot 02c-splash
-sleep 4
+sleep 0.9
+shot 02d-intro
+# v3.5 intro: the loading screen covers the app for ~2 s; it must be gone by itself afterwards (no tap)
+sleep 3.5
 ensure_app
+screen_text > "$OUT/02e-after-intro.txt"
+if grep -q "AirScope loading screen" "$OUT/ui.xml" 2>/dev/null; then note "WARN: intro screen still up 4 s after launch (check 02d-intro.png / 02e)"; else note "  intro screen gone by itself ✓ (see 02d-intro.png for the art)"; fi
+if grep -q "CLOSE & INSTALL" "$OUT/ui.xml" 2>/dev/null; then note "WARN: the update notice is up with nothing pending"; fi
 
 note "-- start scanning, walk a 30 m loop for 45 s"
 tap "START"

@@ -147,7 +147,9 @@ K's asks of 2026-12-22 (in chat, all approved; build in this order, one release 
   close and reopen the app to install it" as an in-app notice AND a notification, and does not go on as if nothing
   happened: the next open installs it. K asked for this explicitly, so the updater may be touched for it; the signing
   key, the publish job and the update source stay as they are.
-- **Status:** approved 2026-12-22, not started (after A).
+- **Status:** built 2026-12-22 (branch `update-restart-intro`, README "v3.5"); opus review adopted; emulator runs green,
+  02d-intro.png shows the poster. The forced update notice cannot be exercised on CI (no newer release than the branch
+  build), so its first real test is K's phone on the release after this one.
 
 ## Done (shipped, kept short)
 - v2.7-v2.9 (Nov 2026): owner names, device linking across address changes, attack-tool signatures, evil twins,

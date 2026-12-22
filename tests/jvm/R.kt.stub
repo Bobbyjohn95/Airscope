@@ -3,5 +3,6 @@ package com.k.airscope
 object R {
     object drawable {
         const val ic_stat_radar = 0x7f010001
+        const val intro_figure = 0x7f010002
     }
 }
