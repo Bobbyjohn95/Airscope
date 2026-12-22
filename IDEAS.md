@@ -155,6 +155,30 @@ K's asks of 2026-12-22 (in chat, all approved; build in this order, one release 
   network no longer "following you", km distances, diagnostics probe of the fallback camera server.
 
 ## Parked (needs a decision or evidence)
+- **From the 2026-12-22 whole-app bug hunt (three sonnet reviews), K's call, not changed:**
+  - *Wi-Fi RTT ranging transmits.* SignalScanner asks access points for 802.11mc round-trip-time ranging every 5 s
+    (startRanging sends request frames to the AP). It gives the sharpest distances the app has, but it is not
+    "only listens" as AGENTS.md states it. Options: keep it and amend the rule (it talks to APs, never to phones or
+    trackers, and only to ones that advertise RTT), or make it an off-by-default switch, or remove it.
+  - *Single-signal POLICE labels.* One match on a Flock OUI from flock-you-esp32 (several are generic Espressif /
+    Liteon / Silicon Labs chip prefixes), BLE company 0x09C8 alone, a "public-safety vendor" name alone (Motorola
+    Solutions also makes consumer gear), or an SSID like "Squad 4", "K9", "Engine1", "Marshal's WiFi", "Flock",
+    "Raven" each pass the 25-point POLICE line on their own. The signatures are cited from flock-you-esp32, so they
+    were kept; a second piece of evidence (name + OUI, or OUI + company ID) before POLICE would cut false alarms at
+    the cost of some misses. Which way does K lean: never miss a camera, or never cry wolf?
+  - *Consumer gear under CAMS/IOT and "fleet router".* TP-Link / eero / Belkin APs are labelled "TP-Link device"
+    (CAMERA_IOT) instead of access point; Inseego / Sierra Wireless consumer hotspots are called "Fleet vehicle
+    router". Easy to narrow, but it changes what K is used to seeing.
+  - *Owner names from generic words.* "Skyline-Home" -> owner "Skyline", "Sports Watch" -> "Sports". A list of
+    non-name words would fix it; low priority.
+  - *BLE scan failure handling* (no backoff when the filtered scan throws; one failed scan stops both), *Wi-Fi
+    roaming counted as a drop* by the disruption watch (onAvailable before onLost), *unbounded device growth under a
+    pairing-spam flood* (prune only after 15 min), *LAN directory never expires* (prune is dead code), *mDNS/SSDP
+    packets posted to the engine queue without a cap*. All real, each a small contained change; queued for the next
+    maintenance release unless K says otherwise.
+  - *BluetoothDevice.getAddressType on Android 15 may need BLUETOOTH_CONNECT* (not in the manifest). Wrapped in
+    try/catch? Not yet: the stub android.jar carries no annotations to verify; check on K's phone (the log would show
+    a SecurityException).
 - Hak5 Pineapple OUI 00:13:37 at 40 points on its own: the claim that consumer gear shares the prefix could not be
   verified (firmware not public). Left as is.
 - Web-fetch approval for the coworker: no longer needed (git clone / ls-remote and curl work from the sandbox).
