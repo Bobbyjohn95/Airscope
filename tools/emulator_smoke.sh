@@ -560,6 +560,21 @@ else
   if dialog_up; then adb shell input keyevent 4; sleep 1; fi
 fi
 shot 15-after-report
+
+# v3.4 rough position: START again minutes after the last simulated fix, with no new one. The app must not sit at a
+# bare "no GPS" or show the old fix as live: it should say "last known position, N min ago (±X)" (the fix is minutes
+# old) or, failing that, a waiting text that names the satellites / open sky. Informational unless it claims a live fix.
+note "-- restart the scan without a new fix: last known / waiting text (v3.4)"
+ensure_app
+tap "START"; sleep 4
+shot 16-restart-no-fix
+screen_text > "$OUT/16-restart-no-fix.txt"
+RP=$(grep -oE "(last known position[^\"<]*|rough position ±[^\"<]*|waiting for GPS[^\"<]*|no position: Location[^\"<]*)" "$OUT/16-restart-no-fix.txt" 2>/dev/null | head -1)
+if [ -n "$RP" ]; then note "  restart without a fix ✓ $RP"
+elif grep -qE "GPS ±[0-9.]+ m" "$OUT/16-restart-no-fix.txt" 2>/dev/null; then note "WARN: restart without a new fix shows a live 'GPS ±' (an old fix shown as current?) : $(grep -oE 'GPS ±[^\"<]{0,40}' "$OUT/16-restart-no-fix.txt" | head -1)"
+else note "  restart without a fix: text not in the dump (dumps are flaky; check 16-restart-no-fix.png)"; fi
+stop_scan >/dev/null 2>&1 || true
+dismiss "OK" >/dev/null 2>&1 || true
 # Alert kinds, second look: the mapped-camera alert often fires late in the run (the camera map loads slowly on the
 # runner), so the posted records are read here, at the very end. Records print the channel as
 # "Notification(channel=alerts_camera" or "mChannel=NotificationChannel{mId='alerts_camera'"; the dismissed-archive
