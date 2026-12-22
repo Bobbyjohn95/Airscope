@@ -37,7 +37,9 @@ K's asks of 2026-12-22 (in chat, all approved; build in this order, one release 
   setup checklist that says what to do, fewer taps to the common things (START, mode, trip report, places).
   Build 2 variants through the emulator and show K screenshots. Size: large, several runs; the look and the
   usability pieces may ship separately.
-- **Status:** approved 2026-12-22, not started.
+- **Status:** first piece built 2026-12-22 (branch `cyberpunk-look`, README "v3.7": the look + the guide + empty
+  states). Still to come under C: a first-run tour with pictures, "what this means" lines in the details sheet, fewer
+  taps to trip report / places, and K's verdict on the look (screenshots in the Sunday roundup).
 
 ### D. Standing rule (K, 2026-12-22): test the entire app before every release
 - Before anything is merged to main: a full-app test pass, every time: the JVM suites, a bug hunt of the whole app by
