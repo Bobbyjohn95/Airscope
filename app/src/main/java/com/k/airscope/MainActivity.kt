@@ -699,7 +699,11 @@ class MainActivity : Activity() {
 
         append("\n== GPS ==\n")
         append("Location on: ").append(yesNo(getSystemService(LocationManager::class.java)?.isLocationEnabled == true)).append('\n')
-        if (s.myLat != null) {
+        val lmNet = try { getSystemService(LocationManager::class.java)?.isProviderEnabled(LocationManager.NETWORK_PROVIDER) == true } catch (_: Exception) { false }
+        append("Network location: ").append(if (lmNet) "yes" else "no (GrapheneOS: off unless turned on in Settings → Location; without it nothing arrives indoors)").append('\n')
+        if (s.myRough) append("Position: rough only, ").append(s.posStatus.ifEmpty { "±" + fmtDistUnit(s.myAccM) }).append(" (map and camera data only; nothing is placed or measured from it)\n")
+        else if (s.myLat == null && s.posStatus.isNotEmpty()) append("Position: ").append(s.posStatus).append('\n')
+        if (s.hasFix) {
             append("Fix: ±").append(fmt1(s.myAccM)).append(" m · ").append(s.gnss.ifEmpty { "satellites unknown" }).append('\n')
             append("Speed: ").append((kotlin.math.hypot(s.myVx, s.myVy) * 2.23694).toInt()).append(" mph · distance model: ")
                 .append(if (Engine.envAuto) "auto (" + Engine.env.label + ")" else Engine.env.label).append('\n')
@@ -1026,8 +1030,13 @@ class MainActivity : Activity() {
         if (police > 0) sb.append("  POLICE $police")
         sb.append("\n").append(mode.label).append(": ").append(vis.size).append(" · ").append(if (Engine.envAuto) "auto: " + Engine.env.label.lowercase() else Engine.env.label)
         sb.append(" · ").append(Engine.scanMode.label).append(" mode").append(if (Engine.modeAuto) "" else " (pinned)")
-        sb.append(" · ").append(if (s.hasFix) "GPS ±${fmt1(s.myAccM)} m" else "no GPS")
-        if (s.gnss.isNotEmpty()) sb.append(" · ").append(s.gnss)
+        sb.append(" · ").append(when {
+            s.hasFix -> "GPS ±${fmt1(s.myAccM)} m"
+            s.myRough -> "no GPS fix · " + s.posStatus.ifEmpty { "rough position ±${fmtDistUnit(s.myAccM)}" }
+            else -> "no GPS"
+        })
+        if (s.gnss.isNotEmpty() && !s.myRough) sb.append(" · ").append(s.gnss)
+        if (s.scanning && !s.hasFix && !s.myRough && s.posStatus.isNotEmpty()) sb.append("\n").append(s.posStatus)
         val spd = kotlin.math.hypot(s.myVx, s.myVy)
         if (spd > 1.5) sb.append(" · ").append((spd * 2.23694).toInt()).append(" mph")
         val located = vis.count { it.located && it.kind != Kind.MAP }

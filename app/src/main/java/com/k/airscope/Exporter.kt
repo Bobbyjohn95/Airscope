@@ -199,10 +199,11 @@ object Exporter {
         if (s.myLat != null && s.myLon != null) {
             val age = if (s.fixNanos > 0) ((android_elapsedNanos() - s.fixNanos) / 1_000_000).coerceAtLeast(0) else 0
             val hd = heading()
-            append(String.format(Locale.US, "{\"lat\":%.7f,\"lon\":%.7f,\"acc\":%.1f,\"course\":%s,\"vx\":%.2f,\"vy\":%.2f,\"ageMs\":%d,\"gnss\":%s,\"hdg\":%s,\"hdgAcc\":%d}",
+            append(String.format(Locale.US, "{\"lat\":%.7f,\"lon\":%.7f,\"acc\":%.1f,\"course\":%s,\"vx\":%.2f,\"vy\":%.2f,\"ageMs\":%d,\"gnss\":%s,\"hdg\":%s,\"hdgAcc\":%d,\"rough\":%s}",
                 s.myLat, s.myLon, s.myAccM, s.myCourse?.let { fmt1(it) } ?: "null", s.myVx, s.myVy, age, json(s.gnss),
-                hd?.first?.let { fmt1(it) } ?: "null", (hd?.second ?: 0.0).toInt()))
+                hd?.first?.let { fmt1(it) } ?: "null", (hd?.second ?: 0.0).toInt(), s.myRough))
         } else append("null")
+        append(",\"posStatus\":").append(json(s.posStatus))
         append(",\"devices\":[").append(s.devices.joinToString(",") { deviceJson(it) }).append("]")
         append(",\"timeline\":[")
         append(s.timeline.take(60).joinToString(",") { "{\"time\":${it.time},\"tag\":${json(it.tag)},\"text\":${json(it.text)}}" })

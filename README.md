@@ -4,6 +4,24 @@ A personal signal-observation app for the Pixel 8 Pro (Android 10+, GrapheneOS-f
 It **only listens**. It reads Wi-Fi beacons and Bluetooth LE advertisements that devices already
 broadcast. It never connects to, jams, deauths or transmits to anything.
 
+## What's new in v3.4: no more sitting at "waiting for GPS"
+- **The app shows roughly where you are as soon as it can.** Before, any position worse than ±150 m was thrown away,
+  so a first GPS fix (often ±200 m to ±2 km), GrapheneOS's network location and a position from half an hour ago all
+  counted for nothing, and indoors the screen sat at "waiting for GPS" with the map empty. Now a rough position
+  (network, the phone's fused provider, or the last known fix up to 30 min old) centres the map and loads the camera
+  data for the area right away, and the stats line says what it is: "no GPS fix · rough position ±800 m (network)" or
+  "last known position, 12 min ago (±1.2 km)". A rough position is never used to place a device, count distance, learn
+  a place or raise a camera alert: those still need a real fix (±150 m to count, ±20 m to place), exactly as before,
+  so nothing the app claims got any less honest. The moment a real fix arrives it takes over.
+- **While there is no position, the app says what it is waiting for and what to do.** "waiting for GPS · 3/11
+  satellites · GPS needs open sky (this phone has no network location, so nothing arrives indoors)", "no position:
+  Location is turned off in Settings", "5/11 satellites · a fix is close". The diagnostics screen gained a "Network
+  location" line (GrapheneOS keeps it off unless you turn it on; the app works without it, it just needs sky).
+- **The web HUD mirrors it:** "No GPS fix: rough position …" instead of "Waiting for the phone's GPS…" when the phone
+  has a rough position, and the real waiting text when it has none.
+- No new permission, no new source: the same Android location providers, read the way they were, plus the platform's
+  own fused provider (no Google Play Services involved).
+
 ## What's new in v3.3.4: the web HUD says what the phone says
 - **The remote HUD now carries the phone's own status sentence.** Since v3.3 the phone's screen opens with one honest
   line ("On the road, quiet: 1 device; 2 cameras within 500 m; nothing following you so far."); the web HUD on the

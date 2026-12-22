@@ -139,6 +139,14 @@ K's asks of 2026-12-22 (in chat, all approved; build in this order, one release 
   stays as it is today (nothing on disk). Risk: low (reads what the scan already has; a file K can delete); the open
   question is whether K wants the desktop beta to keep anything between runs at all. Size: ~150 lines + tests, one run.
 
+### E. Intro screen on every open + restart-for-update (K, 2026-12-22)
+- **What:** (1) the GTA-style intro/loading screen (item C's art) shows on every open of the app, short and tappable
+  to skip; (2) when a new release has been downloaded, the app tells the user "New update ready (build N): please
+  close and reopen the app to install it" as an in-app notice AND a notification, and does not go on as if nothing
+  happened: the next open installs it. K asked for this explicitly, so the updater may be touched for it; the signing
+  key, the publish job and the update source stay as they are.
+- **Status:** approved 2026-12-22, not started (after A).
+
 ## Done (shipped, kept short)
 - v2.7-v2.9 (Nov 2026): owner names, device linking across address changes, attack-tool signatures, evil twins,
   network grades, following-you, places + baseline, disruption watch, BLE spam, security report, desktop beta.

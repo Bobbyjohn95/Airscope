@@ -45,14 +45,28 @@ class GeoTracker {
         private set
     @Volatile var fixNanos = 0L
         private set
+    /** True while lat/lon is only a rough position (network / coarse fused / last known): map and camera data only. */
+    @Volatile var rough: Boolean = false
+        private set
+    /** Position for things that must not be guessed (places, Wi-Fi memory, the security log): null while rough. */
+    val placeLat: Double? get() = if (rough) null else lat
+    val placeLon: Double? get() = if (rough) null else lon
     var lastRawAt: Long = 0L
         private set
+    private var startedAt = 0L
+    private var lastPreciseNanos = 0L
+    private var satsUsed: Int? = null
+    private var satsSeen: Int? = null
     val speed: Double get() = kotlin.math.hypot(vx, vy)
     val course: Double? get() = if (speed > 1.5) (Math.toDegrees(Math.atan2(vx, vy)) + 360) % 360 else null
 
     @Volatile var gnss: String = ""
         private set
+    /** Mapped-camera data status ("12 mapped within 8 km", "ALPR data unavailable"). */
     @Volatile var status: String = ""
+        private set
+    /** Position status while there is no precise fix ("waiting for GPS · 3/11 satellites · …", "rough position ±800 m"); empty with a precise fix. */
+    @Volatile var posStatus: String = ""
         private set
     @Volatile var mapStatus: String = ""
         private set
@@ -108,6 +122,8 @@ class GeoTracker {
             gnss = "$used/${s.satelliteCount} sats" + (if (dual) " · L1+L5" else "") +
                 (if (used > 0) String.format(Locale.US, " · %.0f dB-Hz", cn0 / used) else "") +
                 (if (consts.isNotEmpty()) " · " + consts.joinToString("+") else "")
+            satsUsed = used; satsSeen = s.satelliteCount
+            if (lat == null) refreshWaiting()
         }
     }
 
@@ -128,6 +144,8 @@ class GeoTracker {
         if (lm != null) return
         app = ctx.applicationContext
         handler = h
+        startedAt = System.currentTimeMillis()
+        satsUsed = null; satsSeen = null
         val ex = Executor { h.post(it) }
         executor = ex
         if (chunks.isEmpty()) loadMapCache()
@@ -145,6 +163,8 @@ class GeoTracker {
                 if (LocationManager.GPS_PROVIDER in m.allProviders) m.requestLocationUpdates(LocationManager.GPS_PROVIDER, fast, ex, listener)
                 val coarse = LocationRequest.Builder(2_000L).setQuality(LocationRequest.QUALITY_BALANCED_POWER_ACCURACY).build()
                 if (LocationManager.NETWORK_PROVIDER in m.allProviders) m.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, coarse, ex, listener)
+                // The platform's fused provider (no Play Services needed): whatever is best right now, also indoors.
+                if (LocationManager.FUSED_PROVIDER in m.allProviders) m.requestLocationUpdates(LocationManager.FUSED_PROVIDER, coarse, ex, listener)
                 // Full tracking: keeps the GNSS chip from duty-cycling (Developer option "Force full GNSS measurements")
                 measurements?.let {
                     try { m.registerGnssMeasurementsCallback(GnssMeasurementRequest.Builder().setFullTracking(true).build(), ex, it) } catch (_: Exception) { }
@@ -157,14 +177,31 @@ class GeoTracker {
         try {
             if (Build.VERSION.SDK_INT >= 30) m.registerGnssStatusCallback(ex, gnssStatus) else m.registerGnssStatusCallback(gnssStatus, h)
         } catch (_: Exception) { }
-        (m.getLastKnownLocation(LocationManager.GPS_PROVIDER) ?: m.getLastKnownLocation(LocationManager.NETWORK_PROVIDER))?.let {
-            if (SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos < 120_000_000_000L) onFix(it)
+        // Where you were last: fresh enough = a real fix; up to half an hour old = a rough position to start from.
+        val known = ArrayList<Location>()
+        for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, "fused")) {
+            if (p !in m.allProviders) continue
+            try { m.getLastKnownLocation(p)?.let { known += it } } catch (_: Exception) { }
         }
-        if (status.isEmpty()) status = "waiting for GPS"
+        known.sortedBy { SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos }.forEach { onFix(it) }
+        if (lat == null) refreshWaiting()
     }
+
+    /** Status while no position has arrived: what is being waited for and what you can do about it. */
+    private fun refreshWaiting() {
+        val m = lm ?: return
+        val net = try { m.isProviderEnabled(LocationManager.NETWORK_PROVIDER) } catch (_: Exception) { false }
+        val on = try { m.isLocationEnabled } catch (_: Exception) { true }
+        posStatus = FixPolicy.waitingStatus(on, net, satsUsed, satsSeen, (System.currentTimeMillis() - startedAt) / 1000)
+        if (status.isEmpty()) status = "waiting for a position"
+    }
+
+    /** Engine tick: keep the waiting text current (satellite reports only come while the chip is searching). */
+    fun tick() { if (lm != null && lat == null) refreshWaiting() }
 
     fun stop() {
         val m = lm ?: return
+        posStatus = ""
         try { m.removeUpdates(listener) } catch (_: Exception) { }
         try { m.unregisterGnssStatusCallback(gnssStatus) } catch (_: Exception) { }
         if (Build.VERSION.SDK_INT >= 31) measurements?.let { try { m.unregisterGnssMeasurementsCallback(it) } catch (_: Exception) { } }
@@ -172,13 +209,30 @@ class GeoTracker {
     }
 
     private fun onFix(l: Location) {
-        if (!l.hasAccuracy() || l.accuracy > 150) return
-        val isGps = l.provider == LocationManager.GPS_PROVIDER
         val tN = l.elapsedRealtimeNanos
+        val nowN = SystemClock.elapsedRealtimeNanos()
+        val ageS = ((nowN - tN) / 1_000_000_000L).coerceAtLeast(0L)
+        val sincePrecise = if (lastPreciseNanos == 0L) null else ((nowN - lastPreciseNanos) / 1_000_000_000L).coerceAtLeast(0L)
+        val acc = if (l.hasAccuracy()) l.accuracy.toDouble() else null
+        when (FixPolicy.use(l.provider, acc, ageS, sincePrecise)) {
+            FixPolicy.Use.DROP -> return
+            FixPolicy.Use.ROUGH -> {
+                lat = l.latitude; lon = l.longitude; accuracy = acc!!; rough = true
+                lastRawAt = System.currentTimeMillis()
+                posStatus = FixPolicy.roughStatus(acc, l.provider, ageS)
+                warn = null
+                updateMap()
+                if (alprEnabled) maybeFetchAlprs()
+                return
+            }
+            FixPolicy.Use.PRECISE -> {}
+        }
+        val isGps = l.provider == LocationManager.GPS_PROVIDER || (l.provider == LocationManager.FUSED_PROVIDER && acc!! <= FixPolicy.FUSED_PRECISE_M)
         if (isGps) lastGpsNanos = tN
         // Coarse network fixes only fill in when GPS has gone quiet (indoors).
         else if (tN - lastGpsNanos < 10_000_000_000L) return
         if (tN <= filter.lastNanos) return
+        lastPreciseNanos = tN
         filter.update(
             PositionFilter.Fix(
                 l.latitude, l.longitude, l.accuracy.toDouble(),
@@ -190,8 +244,9 @@ class GeoTracker {
             ),
         )
         val p = filter.current() ?: return
-        lat = p.lat; lon = p.lon; accuracy = p.accM; vx = p.vx; vy = p.vy; fixNanos = filter.lastNanos
+        lat = p.lat; lon = p.lon; accuracy = p.accM; vx = p.vx; vy = p.vy; fixNanos = filter.lastNanos; rough = false
         lastRawAt = System.currentTimeMillis()
+        posStatus = ""
         warn = null
         updateMap()
         if (alprEnabled) maybeFetchAlprs()
@@ -400,7 +455,9 @@ class GeoTracker {
         }
     }
 
+    /** Mapped cameras near a PRECISE fix (a rough position would put a camera "127 m away" that may be 1 km off). */
     fun hits(): List<AlprHit> {
+        if (rough) return emptyList()
         val la = lat ?: return emptyList()
         val lo = lon ?: return emptyList()
         return AlprLogic.hits(alprs, la, lo, 3_000.0)

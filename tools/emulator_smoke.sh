@@ -259,6 +259,18 @@ for f in "$OUT"/0[3-5]-*.txt; do
 done
 if [ -n "$VOICE" ]; then note "  status line ✓ $VOICE"; else note "  status line not in any UI dump (dumps are flaky; check the screenshots)"; fi
 
+# v3.4 position status: before the simulated drive the stats line must say what it waits for, never a bare "no GPS"
+# ("waiting for GPS · 0/0 satellites …", "rough position ±N m", "last known position …"); after the drive it is a fix.
+POS=""
+for f in "$OUT"/0[2-3]-*.txt; do
+  v=$(grep -oE "(waiting for GPS[^\"<]*|no position: Location[^\"<]*|rough position ±[^\"<]*|last known position[^\"<]*|GPS ±[0-9.]+ m)" "$f" 2>/dev/null | head -1)
+  if [ -n "$v" ]; then POS="$v ($(basename "$f" .txt))"; break; fi
+done
+if [ -n "$POS" ]; then note "  position status ✓ $POS"; else note "  position status not in any early UI dump (dumps are flaky; check 02/03 screenshots for the GPS text)"; fi
+if grep -qE "no GPS( |\")" "$OUT"/0[2-3]-*.txt 2>/dev/null && ! grep -qE "no GPS fix" "$OUT"/0[2-3]-*.txt 2>/dev/null; then
+  note "  WARN: a bare 'no GPS' without the waiting text was shown"
+fi
+
 # v3.3 modes: the stats line names the mode ("Walk mode" while walking, "Drive mode" on the highway, "(pinned)" never
 # in this run, since nothing pins it). Any dump that caught each counts.
 MW=$(grep -lE "Walk mode" "$OUT"/03-*.txt 2>/dev/null | head -1)

@@ -481,7 +481,7 @@
     ctx.fillStyle = "rgba(5,9,12,0.8)"; ctx.fillRect(0, h - 18, w, 18);
     ctx.fillStyle = "#4f8a99"; const lg = ["● located  ○ unknown  ┄ 2 possible spots", "● located  ○ unknown  ┄ 2 spots", "● located  ○ unknown"].find((t) => ctx.measureText(t).width < w - 150); if (lg) ctx.fillText(lg, 10, h - 6);
     const attr = "© OpenMapTiles © OpenStreetMap"; ctx.fillText(attr, w - ctx.measureText(attr).width - 6, h - 6);
-    const msg = !state.me && source === "live" ? "Waiting for the phone's GPS…" : !mapData && source === "live" ? "Street map loading on the phone…" : null;
+    const msg = !state.me && source === "live" ? (state.posStatus || "Waiting for the phone's GPS…") : state.me && state.me.rough && source === "live" ? "No GPS fix: " + (state.posStatus || "rough position") : !mapData && source === "live" ? "Street map loading on the phone…" : null;
     if (msg) { ctx.fillStyle = "#ffc400"; ctx.font = "11px ui-monospace, Menlo, monospace"; ctx.fillText(msg, w / 2 - ctx.measureText(msg).width / 2, 20); }
     if (!follow) { ctx.fillStyle = "#ffc400"; const t = "free view · tap ◎ to follow"; ctx.fillText(t, w / 2 - ctx.measureText(t).width / 2, h - 36); }
     requestAnimationFrame(draw);
@@ -566,7 +566,7 @@
     const src = source === "live" ? (Date.now() - lastOk > 6000 ? "◌ NO SIGNAL FROM PHONE" : state.scanning ? "● LIVE" : "○ PHONE IDLE") : source === "csv" ? "▣ EXPORT" : source === "demo" ? "◌ DEMO" : "… CONNECTING";
     const located = vis.filter((d) => d.lat != null && d.kind !== "MAP").length, radios = vis.filter((d) => d.kind !== "MAP").length;
     let s = `${src}  WIFI ${wifi}  BLE ${ble}  HIGH ${high}` + (police ? `  POLICE ${police}` : "");
-    s += `\n${(MODES.find((m) => m[1] === mode) || MODES[0])[0]}: ${vis.length}` + (state.mode ? ` · ${state.mode} mode` + (state.modeAuto ? "" : " (pinned)") : "") + ` · located ${located}/${radios}` + (state.me ? ` · GPS ±${Number(state.me.acc).toFixed(1)} m` + (state.me.gnss ? " · " + state.me.gnss : "") + (Math.hypot(state.me.vx || 0, state.me.vy || 0) > 1.5 ? " · " + Math.round(Math.hypot(state.me.vx, state.me.vy) * 2.23694) + " mph" : "") : " · no GPS") + (state.alpr ? " · ALPR: " + state.alpr : "");
+    s += `\n${(MODES.find((m) => m[1] === mode) || MODES[0])[0]}: ${vis.length}` + (state.mode ? ` · ${state.mode} mode` + (state.modeAuto ? "" : " (pinned)") : "") + ` · located ${located}/${radios}` + (state.me && state.me.rough ? ` · no GPS fix · ${state.posStatus || "rough position"}` : state.me ? ` · GPS ±${Number(state.me.acc).toFixed(1)} m` + (state.me.gnss ? " · " + state.me.gnss : "") + (Math.hypot(state.me.vx || 0, state.me.vy || 0) > 1.5 ? " · " + Math.round(Math.hypot(state.me.vx, state.me.vy) * 2.23694) + " mph" : "") : " · no GPS") + (state.alpr ? " · ALPR: " + state.alpr : "");
     if (state.warning) s += "\n⚠ " + state.warning;
     // The phone's own sentence, as it stands on the phone's screen (never judged here from the device list)
     const v = source === "live" && Date.now() - lastOk > 6000 ? null : state.voice;

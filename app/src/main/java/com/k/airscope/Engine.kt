@@ -382,7 +382,7 @@ object Engine {
      * = log only) and backs off per kind (10 min, then 1 h, then 6 h) so a flaky router can't nag all day.
      */
     fun securityEvent(kind: String, text: String, now: Long = System.currentTimeMillis()) {
-        val e = secLog.add(kind, text, now, geo.lat, geo.lon)
+        val e = secLog.add(kind, text, now, geo.placeLat, geo.placeLon)
         store.log("SEC", text, now)
         if (Heuristics.alertLevel < 1) return
         val (lastAt, times) = eventNotified[kind] ?: (0L to 0)
@@ -431,10 +431,11 @@ object Engine {
             val now = System.currentTimeMillis()
             scanner?.syncBle()
             updateAutoEnv(now)
-            Heuristics.myLat = geo.lat; Heuristics.myLon = geo.lon
+            geo.tick()
+            Heuristics.myLat = geo.placeLat; Heuristics.myLon = geo.placeLon
             refreshSession(now)
             store.linkRotated(now) // same device under a new random address: keep its history in one place
-            val here = places.at(geo.lat, geo.lon)
+            val here = places.at(geo.placeLat, geo.placeLon)
             hereName = here?.name
             autoPickMode(now)
             for (d in places.learn(here, store.active(now), now)) store.log("PLACE", "${d.displayName()} [${d.id}]: ${d.placeNote}", now)
@@ -461,7 +462,7 @@ object Engine {
                         val r = history.touch(d.key, now)
                         d.firstEver = r.first; d.daysSeen = r.days
                     }
-                    if (d.kind == Kind.WIFI && d.name.isNotBlank()) ssids.touch(d.name, d.security, d.id, ((now - d.presentSince) / 60_000).toInt(), geo.lat, geo.lon, now)
+                    if (d.kind == Kind.WIFI && d.name.isNotBlank()) ssids.touch(d.name, d.security, d.id, ((now - d.presentSince) / 60_000).toInt(), geo.placeLat, geo.placeLon, now)
                 }
                 ssids.expire(now)
             }
@@ -555,7 +556,7 @@ object Engine {
     private fun withinRadius(d: Device, now: Long): Boolean {
         val r = radiusM
         if (r == 0) { d.inRadius = true; return true }
-        val la = geo.lat; val lo = geo.lon
+        val la = geo.placeLat; val lo = geo.placeLon
         val dist = when {
             d.track.located && la != null && lo != null -> Geo.distanceM(la, lo, d.track.estLat, d.track.estLon)
             d.selfLat != null && d.selfLon != null && la != null && lo != null -> Geo.distanceM(la, lo, d.selfLat!!, d.selfLon!!)
@@ -593,14 +594,14 @@ object Engine {
             if ((d.kind == Kind.WIFI && !wifiOn) || (d.kind == Kind.BLE && !bleOn)) continue
             // Outside the radius: still listed (dimmed, at the bottom) so tracking never breaks, just no alerts
             withinRadius(d, now)
-            views += Snapshot.view(d, env, now, me?.lat ?: lat, me?.lon ?: lon, if (d.kind == Kind.WIFI) ssidCount[d.name] ?: 0 else 0)
+            views += Snapshot.view(d, env, now, me?.lat ?: geo.placeLat, me?.lon ?: geo.placeLon, if (d.kind == Kind.WIFI) ssidCount[d.name] ?: 0 else 0)
         }
         if (alprOn && lat != null && lon != null) for (h in geo.hits()) if (radiusM == 0 || h.dist <= radiusM) views += Snapshot.alprView(h, now)
         views.sortWith(compareByDescending<DeviceView> { it.priority }.thenByDescending { it.inRadius }.thenByDescending { it.score }.thenBy { it.dist })
         val warning = if (running) scanner?.warning() ?: geo.warning() else null
         val s = Snapshot(
             now, running, warning, views, ArrayList(store.timeline.take(200)), env, geo.status, geo.mapStatus, ++version,
-            lat, lon, geo.accuracy, geo.course, geo.mapVersion, geo.vx, geo.vy, geo.fixNanos, geo.gnss,
+            lat, lon, geo.accuracy, geo.course, geo.mapVersion, geo.vx, geo.vy, geo.fixNanos, geo.gnss, geo.rough, geo.posStatus,
         )
         snapshot = s
         publishLan(now)

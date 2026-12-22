@@ -1468,6 +1468,41 @@ fun main() {
         check("alert kinds: spread picks never repeat or run past the list", (4..40).all { n -> val p = AlertTones.spread(n).map { it!! }; p.toSet().size == 4 && p.all { it in 0 until n } })
     }
 
+    run {
+        val P = FixPolicy.Use.PRECISE; val R = FixPolicy.Use.ROUGH; val D = FixPolicy.Use.DROP
+        check("fix policy: a live GPS fix is precise", FixPolicy.use("gps", 12.0, 0, null) == P && FixPolicy.use("gps", 150.0, 0, 5) == P)
+        check("fix policy: a first GPS fix at ±400 m is a rough position, not thrown away", FixPolicy.use("gps", 400.0, 0, null) == R)
+        check("fix policy: network location ±1.2 km shows roughly where you are", FixPolicy.use("network", 1200.0, 0, null) == R)
+        check("fix policy: a rough fix never replaces a precise one that is still fresh", FixPolicy.use("network", 1200.0, 0, 10) == D && FixPolicy.use("network", 1200.0, 0, 31) == R)
+        check("fix policy: a live network fix ±80 m fills in only once GPS has been quiet 10 s",
+            FixPolicy.use("network", 80.0, 0, 3) == D && FixPolicy.use("network", 80.0, 0, 10) == P && FixPolicy.use("network", 80.0, 0, null) == P)
+        check("fix policy: a fused fix as sharp as GPS is GPS-class; a coarse one is rough",
+            FixPolicy.use("fused", 8.0, 0, 2) == P && FixPolicy.use("fused", 900.0, 0, null) == R)
+        check("fix policy: last known position up to 30 min old starts you off roughly; older is dropped",
+            FixPolicy.use("gps", 10.0, 600, null) == R && FixPolicy.use("gps", 10.0, 30 * 60, null) == R && FixPolicy.use("gps", 10.0, 30 * 60 + 1, null) == D)
+        check("fix policy: a last known fix under 2 min old is a real fix", FixPolicy.use("gps", 10.0, 119, null) == P)
+        check("fix policy: no accuracy, nonsense accuracy or worse than 5 km is nothing",
+            FixPolicy.use("gps", null, 0, null) == D && FixPolicy.use("gps", 0.0, 0, null) == D && FixPolicy.use("gps", Double.NaN, 0, null) == D && FixPolicy.use("network", 5001.0, 0, null) == D)
+        check("fix policy: rough wording", FixPolicy.roughStatus(800.0, "network", 0) == "rough position ±800 m (network)" &&
+            FixPolicy.roughStatus(1200.0, "gps", 720) == "last known position, 12 min ago (±1.2 km)", FixPolicy.roughStatus(1200.0, "gps", 720))
+        check("fix policy: Location off is said first", FixPolicy.waitingStatus(false, true, 5, 12, 60) == "no position: Location is turned off in Settings")
+        check("fix policy: first seconds just wait", FixPolicy.waitingStatus(true, false, null, null, 3) == "waiting for GPS")
+        check("fix policy: after 20 s without a satellite report it says so", FixPolicy.waitingStatus(true, false, null, null, 25) == "waiting for GPS · no satellites reported yet · GPS needs open sky (this phone has no network location, so nothing arrives indoors)")
+        check("fix policy: satellites counted, network location named when it exists",
+            FixPolicy.waitingStatus(true, true, 2, 9, 40) == "waiting for GPS · 2/9 satellites · GPS needs open sky; network location will fill in indoors")
+        check("fix policy: 4+ satellites in use means a fix is close", FixPolicy.waitingStatus(true, false, 5, 11, 40) == "waiting for GPS · 5/11 satellites · a fix is close")
+        check("fix policy: no satellites in view", FixPolicy.waitingStatus(true, false, 0, 0, 10) == "waiting for GPS · no satellites in view")
+        val roughSnap = Snapshot(0, true, null, emptyList(), emptyList(), Env.INDOOR, "", "", 0, 33.9, -84.7, 800.0, null, 0, myRough = true, posStatus = "rough position ±800 m (network)")
+        check("snapshot: a rough position is not a fix", !roughSnap.hasFix && roughSnap.myLat != null)
+        val roughLine = StatusLine.fromSnapshot(roughSnap, null, null, settingKnown = false)
+        check("status: a rough position with nothing heard yet", roughLine.text == "Listening: nothing heard yet.", roughLine.text)
+        check("status: a rough position never lets following be judged (hasFix is false, as the no-GPS line uses)",
+            StatusLine.build(StatusLine.Facts(true, (1..3).map { StatusLine.Item(Kind.BLE, Category.PHONE, Level.LOW) },
+                Env.INDOOR, roughSnap.hasFix, null, null, false)).text.contains("no GPS, so following can't be judged"))
+        val js = Exporter.snapshotJson(roughSnap, roughLine, "Walk", true)
+        check("hud json: rough flag and position status travel to the HUD", js.contains("\"rough\":true") && js.contains("\"posStatus\":\"rough position ±800 m (network)\""), js.take(400))
+    }
+
     println(if (failures == 0) "ALL LOGIC TESTS PASSED" else "$failures FAILURE(S)")
     if (failures > 0) throw AssertionError("$failures test failure(s)")
 }

@@ -85,8 +85,13 @@ class Snapshot(
     val myVy: Double = 0.0,
     val fixNanos: Long = 0L,
     val gnss: String = "",
+    /** myLat/myLon is only a rough position (network / last known): the map is centred, nothing is placed or measured. */
+    val myRough: Boolean = false,
+    /** What the position is waiting for, or what the rough one is; empty with a precise fix. */
+    val posStatus: String = "",
 ) {
-    val hasFix: Boolean get() = myLat != null
+    /** A precise fix: devices can be placed, distance counted, following judged. A rough position is not a fix. */
+    val hasFix: Boolean get() = myLat != null && !myRough
 
     companion object {
         val EMPTY = Snapshot(0, false, null, emptyList(), emptyList(), Env.INDOOR, "", "", 0, null, null, 0.0, null, 0)
